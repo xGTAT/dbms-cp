@@ -25,6 +25,19 @@ export function makeOrderPgRepo({ pool }) {
     );
   }
 
+  async function createCheckout({ keyId, fingerprint, checkout, order }) {
+    const conn=await pool.connect();
+    try {
+      await conn.query('BEGIN');
+      const key=await conn.query(`INSERT INTO platform_record(kind,id,value) VALUES ('key',$1,$2) ON CONFLICT DO NOTHING RETURNING id`,[keyId,{orderId:order.orderId,fingerprint}]);
+      if(!key.rowCount) { await conn.query('ROLLBACK'); return false; }
+      await conn.query(`INSERT INTO platform_record(kind,id,value) VALUES ('checkout',$1,$2)`,[order.orderId,checkout]);
+      await conn.query(`INSERT INTO orders(order_id,customer_id,restaurant_id,items,card_token,pickup,dropoff,status) VALUES ($1,$2,$3,$4,$5,$6,$7,'PENDING')`,[order.orderId,order.customerId,order.restaurantId,JSON.stringify(order.items),order.cardToken,order.pickup,order.dropoff]);
+      // Persist STARTED before returning a successful checkout; restart can resume it.
+      await conn.query(`INSERT INTO saga_instance(order_id,state) VALUES ($1,'STARTED')`,[order.orderId]);
+      await conn.query('COMMIT'); return true;
+    } catch(e) {await conn.query('ROLLBACK');throw e;} finally {conn.release();}
+  }
   async function getOrder(orderId) {
     const { rows } = await pool.query('SELECT * FROM orders WHERE order_id = $1', [orderId]);
     if (!rows[0]) throw new ApiError(404, 'NOT_FOUND', `no order ${orderId}`);
@@ -52,7 +65,7 @@ export function makeOrderPgRepo({ pool }) {
 
   // --- saga-core store contract ---
   async function createSaga(orderId) {
-    await pool.query('INSERT INTO saga_instance (order_id, state) VALUES ($1, $2)', [orderId, 'STARTED']);
+    await pool.query('INSERT INTO saga_instance (order_id, state) VALUES ($1, $2) ON CONFLICT(order_id) DO NOTHING', [orderId, 'STARTED']);
   }
   async function getSaga(orderId) {
     const { rows } = await pool.query('SELECT state, failure_reason AS "failureReason" FROM saga_instance WHERE order_id = $1', [orderId]);
@@ -87,7 +100,7 @@ export function makeOrderPgRepo({ pool }) {
   }
 
   return {
-    createOrder, getOrder, setOrderStatus,
+    createOrder, createCheckout, getOrder, setOrderStatus,
     createSaga, getSaga, setState, logStep, listSteps, listActiveSagas, sagaReport,
     close: () => pool.end(),
   };

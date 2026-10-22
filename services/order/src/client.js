@@ -7,9 +7,11 @@ export function createClients({ menuUrl, paymentUrl, dispatchUrl, fetchImpl = fe
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'x-service-token': process.env.SERVICE_TOKEN || '',
         ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(7000),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {

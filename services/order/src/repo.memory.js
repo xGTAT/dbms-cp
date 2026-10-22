@@ -24,7 +24,7 @@ export function makeOrderMemoryRepo() {
     outbox.push({ topic: `order.${status.toLowerCase()}`, payload: { orderId, status, failureReason } });
   }
 
-  async function createSaga(orderId) { sagas.set(orderId, { state: 'STARTED', failureReason: null }); }
+  async function createSaga(orderId) { if(!sagas.has(orderId))sagas.set(orderId, { state: 'STARTED', failureReason: null }); }
   async function getSaga(orderId) { return sagas.get(orderId) ?? null; }
   async function setState(orderId, state, failureReason = null) { sagas.set(orderId, { state, failureReason }); }
   async function logStep(orderId, step, direction, status, attempt) { logs.push({ orderId, step, direction, status, attempt }); }

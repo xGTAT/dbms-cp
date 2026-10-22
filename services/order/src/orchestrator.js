@@ -44,7 +44,7 @@ export function buildSteps({ clients, order, captureBeforeAssign = false }) {
     name: 'CONFIRM_ORDER', kind: 'retryable', state: 'CONFIRMED',
     run: async () => ({ confirmed: true }),
   };
-  const steps = captureBeforeAssign
+  const steps = order.paymentMethod === 'cod' || order.cardToken === 'cod' ? [reserve, assign, confirm] : captureBeforeAssign
     ? [reserve, authorize, capture, assign, confirm]
     : [reserve, authorize, assign, capture, confirm];
   return { steps, ctx };
@@ -61,7 +61,7 @@ export function createOrderSaga({ repo, clients, logger = () => {} }) {
     } else if (result.outcome === 'CANCELLED') {
       await repo.setOrderStatus(order.orderId, 'CANCELLED', result.failureCode, ctx.amountMinor);
     } else {
-      await repo.setOrderStatus(order.orderId, 'CANCELLED', `STUCK:${result.stuckAt}`, ctx.amountMinor);
+      await repo.setOrderStatus(order.orderId, 'PENDING', `STUCK:${result.stuckAt}`, ctx.amountMinor);
     }
     return result;
   }
@@ -75,9 +75,16 @@ export function createOrderSaga({ repo, clients, logger = () => {} }) {
         orderId, customerId: row.customer_id, restaurantId: row.restaurant_id,
         items: row.items, cardToken: row.card_token, pickup: row.pickup,
       };
-      const { steps } = buildSteps({ clients, order, captureBeforeAssign });
+      const { steps, ctx } = buildSteps({ clients, order, captureBeforeAssign });
+      // Recover the reservation total even when RESERVE_STOCK was already logged OK.
+      const savedSaga = await repo.getSaga(orderId);
+      if (savedSaga?.state !== 'COMPENSATING' && savedSaga?.state !== 'CANCELLED') {
+        const priced = await clients.menu.reserve(orderId, order.items);
+        ctx.amountMinor = priced.totalMinor;
+      }
       const result = await orchestrator.resume(orderId, steps, {});
-      if (result.outcome === 'COMPLETED') await repo.setOrderStatus(orderId, 'CONFIRMED');
+      if (result.outcome === 'COMPLETED') await repo.setOrderStatus(orderId, 'CONFIRMED', null, ctx.amountMinor);
+      else if (result.outcome === 'STUCK') await repo.setOrderStatus(orderId, 'PENDING', `STUCK:${result.stuckAt}`);
       else await repo.setOrderStatus(orderId, 'CANCELLED', result.failureCode || 'RESUMED');
       resumed.push({ orderId, outcome: result.outcome });
     }
