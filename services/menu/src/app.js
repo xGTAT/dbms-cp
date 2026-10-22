@@ -1,0 +1,52 @@
+import Fastify from 'fastify';
+import { ApiError } from './errors.js';
+
+export function buildApp({ repo, devToggles = false }) {
+  const app = Fastify({ logger: false });
+  const toggles = { failReserve: null };
+
+  app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof ApiError) {
+      return reply.status(err.status).send({ error: err.code, message: err.message });
+    }
+    return reply.status(500).send({ error: 'INTERNAL', message: err.message });
+  });
+
+  app.get('/health', async () => ({ ok: true, service: 'menu' }));
+
+  app.get('/menus/:restaurantId', async (req) => ({
+    restaurantId: req.params.restaurantId,
+    items: await repo.getMenu(req.params.restaurantId),
+  }));
+
+  app.get('/stock', async () => ({ stock: await repo.getStockLevels() }));
+
+  app.post('/commands/reserve', async (req) => {
+    const { orderId, lines } = req.body || {};
+    if (!orderId || !Array.isArray(lines) || lines.length === 0) {
+      return reply400(req, 'orderId and non-empty lines[] are required');
+    }
+    if (toggles.failReserve) {
+      const code = toggles.failReserve;
+      toggles.failReserve = null;
+      throw new ApiError(409, code, `injected failure: ${code}`);
+    }
+    return repo.reserveStock({ orderId, lines });
+  });
+
+  app.post('/commands/release', async (req) => {
+    const { orderId } = req.body || {};
+    if (!orderId) return reply400(req, 'orderId is required');
+    return repo.releaseStock({ orderId });
+  });
+
+  if (devToggles) {
+    app.post('/debug/toggles', async (req) => {
+      Object.assign(toggles, req.body || {});
+      return { toggles };
+    });
+  }
+
+  function reply400(_req, msg) { throw new ApiError(400, 'BAD_REQUEST', msg); }
+  return app;
+}
