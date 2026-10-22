@@ -1,0 +1,39 @@
+import Fastify from 'fastify';
+import { ApiError } from './errors.js';
+
+export function buildApp({ repo, devToggles = false }) {
+  const app = Fastify({ logger: false });
+  const toggles = { failNext: null };
+
+  app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof ApiError) return reply.status(err.status).send({ error: err.code, message: err.message });
+    return reply.status(500).send({ error: 'INTERNAL', message: err.message });
+  });
+
+  app.get('/health', async () => ({ ok: true, service: 'payment' }));
+  app.get('/payments/:orderId', async (req) => repo.getPayment(req.params.orderId));
+
+  app.post('/commands/authorize', async (req) => {
+    const { orderId, customerId, amountMinor, currency, cardToken } = req.body || {};
+    if (!orderId || !customerId || !Number.isInteger(amountMinor) || !cardToken) {
+      throw new ApiError(400, 'BAD_REQUEST', 'orderId, customerId, integer amountMinor and cardToken are required');
+    }
+    return repo.authorize({ orderId, customerId, amountMinor, currency, cardToken });
+  });
+  app.post('/commands/capture', async (req) => requireOrder(req) && repo.capture({ orderId: req.body.orderId }));
+  app.post('/commands/void', async (req) => requireOrder(req) && repo.voidAuthorization({ orderId: req.body.orderId }));
+  app.post('/commands/refund', async (req) => requireOrder(req) && repo.refund({ orderId: req.body.orderId }));
+
+  if (devToggles) {
+    app.post('/debug/toggles', async (req) => {
+      Object.assign(toggles, req.body || {});
+      return { toggles };
+    });
+  }
+
+  function requireOrder(req) {
+    if (!req.body?.orderId) throw new ApiError(400, 'BAD_REQUEST', 'orderId is required');
+    return true;
+  }
+  return app;
+}
