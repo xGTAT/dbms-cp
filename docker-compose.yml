@@ -1,0 +1,103 @@
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root_dev_pw
+      MYSQL_DATABASE: payments
+      MYSQL_USER: payment
+      MYSQL_PASSWORD: payment_dev_pw
+    ports: ["3306:3306"]
+    volumes:
+      - ./services/payment/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot_dev_pw"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mongo:
+    image: mongo:7
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports: ["27017:27017"]
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }).ok }"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  postgres:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_PASSWORD: postgres_dev_pw
+    ports: ["5432:5432"]
+    volumes:
+      - ./services/order/db/init.sql:/docker-entrypoint-initdb.d/10-order.sql:ro
+      - ./services/dispatch/db/init.sql:/docker-entrypoint-initdb.d/20-dispatch.sql:ro
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  menu:
+    build: { context: ., dockerfile: services/menu/Dockerfile }
+    environment:
+      PORT_MENU: 3001
+      MONGODB_URI: mongodb://mongo:27017/menus?replicaSet=rs0&directConnection=true
+      DEV_TOGGLES: "1"
+    ports: ["3001:3001"]
+    depends_on:
+      mongo: { condition: service_healthy }
+
+  payment:
+    build: { context: ., dockerfile: services/payment/Dockerfile }
+    environment:
+      PORT_PAYMENT: 3002
+      MYSQL_HOST: mysql
+      MYSQL_USER: payment
+      MYSQL_PASSWORD: payment_dev_pw
+      MYSQL_DATABASE: payments
+      DEV_TOGGLES: "1"
+    ports: ["3002:3002"]
+    depends_on:
+      mysql: { condition: service_healthy }
+
+  dispatch:
+    build: { context: ., dockerfile: services/dispatch/Dockerfile }
+    environment:
+      PORT_DISPATCH: 3003
+      PGHOST: postgres
+      PGPASSWORD: postgres_dev_pw
+      PGDATABASE_DISPATCH: dispatch
+      REALTIME_MODE: local
+      DEV_TOGGLES: "1"
+    ports: ["3003:3003"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  order:
+    build: { context: ., dockerfile: services/order/Dockerfile }
+    environment:
+      PORT_ORDER: 3000
+      PGHOST: postgres
+      PGPASSWORD: postgres_dev_pw
+      PGDATABASE_ORDER: orders
+      MENU_URL: http://menu:3001
+      PAYMENT_URL: http://payment:3002
+      DISPATCH_URL: http://dispatch:3003
+      DEV_TOGGLES: "1"
+    ports: ["3000:3000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      menu: { condition: service_started }
+      payment: { condition: service_started }
+      dispatch: { condition: service_started }
+
+volumes:
+  mysql-data:
+  mongo-data:
+  pg-data:
