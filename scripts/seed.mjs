@@ -1,20 +1,17 @@
-/** Seed menu data (MongoDB) and demo drivers (Postgres). Usage: npm run seed */
-const MENU_URL = process.env.MENU_URL || 'http://localhost:3001';
-const DISPATCH_URL = process.env.DISPATCH_URL || 'http://localhost:3003';
-const { menuItems, stockLevels } = await import('../services/menu/src/seed-data.js');
-const { connectMongo } = await import('../services/menu/src/repo.mongo.js');
-
-const repo = await connectMongo(process.env.MONGODB_URI || 'mongodb://localhost:27017/menus?replicaSet=rs0&directConnection=true');
-await repo.seed({ menuItems, stockLevels });
-await repo.close();
-console.log(`seeded ${menuItems.length} menu items, ${stockLevels.length} stock rows -> ${MENU_URL}`);
-
-const drivers = [
-  { name: 'Aarav', lat: 18.4640, lng: 73.8685 },
-  { name: 'Ishaan', lat: 18.4700, lng: 73.8750 },
-  { name: 'Meera', lat: 18.4580, lng: 73.8620 },
-];
-const res = await fetch(`${DISPATCH_URL}/debug/seed-drivers`, {
-  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ drivers }),
-});
-console.log('drivers seeded:', res.ok ? 'ok' : `FAILED (${res.status}) - is DEV_TOGGLES=1 set on dispatch?`);
+/** Non-destructive bootstrap for local operators. Run with services healthy. */
+import { connectMongo } from '../services/menu/src/repo.mongo.js';
+import { menuItems, stockLevels } from '../services/menu/src/seed-data.js';
+import { connectPg } from '../services/dispatch/src/repo.pg.js';
+const menu=await connectMongo(process.env.MONGODB_URI || 'mongodb://localhost:27017/menus?replicaSet=rs0&directConnection=true');
+try {
+  if ((await menu.getMenu('rest_42')).length) console.log('Menu already exists; left unchanged.');
+  else { await menu.seed({menuItems,stockLevels}); console.log('Starter menu inserted. Replace with your real catalog before launch.'); }
+} finally { await menu.close(); }
+const dispatch=await connectPg(process.env);
+try {
+ if ((await dispatch.listDrivers()).length) console.log('Drivers already exist; left unchanged.');
+ else if (process.env.SEED_EXAMPLE_DRIVERS==='1') {
+  await dispatch.seedDrivers([{name:'Example delivery partner',lat:18.4640,lng:73.8685}]);
+  console.log('Example driver inserted for local testing only.');
+ } else console.log('No drivers inserted. Set up real drivers through your private database.');
+} finally { await dispatch.close(); }

@@ -1,124 +1,121 @@
-# Microservices-Based Delivery Network
+# Gather Kitchen / Delivery Network
 
-A food/package delivery backend where three isolated services, each owning a
-different database engine, act in unison through an orchestrated Saga. There is
-no cross-database transaction anywhere: every step is one local ACID
-transaction with a written compensating transaction. DBMS course project.
+Single-kitchen delivery platform on four Fastify services and three database engines.
+The original DBMS saga project is preserved; the customer interface no longer exposes
+card test tokens, saga logs or localhost service addresses.
 
-| Service | Owns | Engine | Why that engine |
-|---|---|---|---|
-| order | order record, saga state + step log, outbox | Postgres 16 | the saga must survive an orchestrator crash |
-| payment | charges, refunds, append-only ledger | MySQL 8 (InnoDB) | money needs strict ACID and row locks |
-| menu | polymorphic menus, stock, reservations | MongoDB 7 | nested modifiers are one document read, not a 5-table JOIN |
-| dispatch | drivers, assignments, GPS breadcrumbs | Postgres 16 + PostGIS | nearest-driver with `FOR UPDATE SKIP LOCKED` |
+## What's built
 
-## Run it
+- Responsive menu, search/category filters, device-local favorites and persistent cart.
+- Item modifiers and quantities, server-side pricing and delivery-area validation.
+- Password accounts, saved delivery address, HttpOnly expiring cookie sessions.
+- Cash-on-delivery checkout, atomic idempotency keys and customer-owned order history.
+- Order tracking with actual fulfillment states and an optional Google map.
+- Protected kitchen workspace (`/driver.html`): prepare, ready, pickup, deliver,
+  cash-collection confirmation and opt-in browser GPS. No synthetic driving.
+- Internal authentication, same-origin browser APIs, CSP, rate limiting and bounded bodies.
+- PostgreSQL atomic checkout + durable saga, MongoDB guarded inventory and consumption,
+  PostGIS nearest-driver/replay/release, retained MySQL mock-payment ledger tests.
 
-Everything is free and local. Node.js >= 20 and Docker are required.
+**This is not an online payment provider or a public deployment.** Customer checkout
+uses cash on delivery, not fake card authorization. The original mock card gateway
+is retained behind private service APIs for coursework tests, not presented to users.
+
+## Start locally (Node 22.15+ and Docker)
 
 ```bash
-docker compose up -d mysql mongo postgres   # databases
+cp .env.example .env
 npm ci
-npm run seed                                # menu data + demo drivers (needs services up)
-docker compose up -d --build menu payment dispatch order
+# All services first. Do not seed before dispatch/database startup.
+docker compose up -d --build
+# Load .env into the process (Node's built-in loader):
+node --env-file=.env scripts/seed.mjs
 ```
 
-Open http://localhost:3000 for the customer demo (menu, place order, live map,
-saga log). Open http://localhost:3000/driver.html for the driver GPS simulator.
-
-Without Docker, the test suite still runs fully: `npm test` uses real HTTP
-between the four services with in-memory database stand-ins, plus a real
-MongoDB (in-memory replica-set binary) for the menu service. See
-*Verified vs not verified* below.
-
-## The Saga
-
-`PENDING -> RESERVE_STOCK -> AUTHORIZE_PAYMENT -> ASSIGN_DRIVER -> CAPTURE_PAYMENT (pivot) -> CONFIRMED`
-
-The brief's order (charge, lock, assign) is deliberately reordered so the
-hardest-to-undo step comes last: a voided hold is cheap, a refund is not. Set
-`SAGA_CAPTURE_BEFORE_ASSIGN=1` to run the brief's original order; the payment
-compensation then falls back from void to refund automatically. Both variants
-are covered by tests.
-
-Failure cases, all implemented and tested:
-
-- **No driver** - void authorization (MySQL), release stock (MongoDB), order
-  `CANCELLED/NO_DRIVER`. Demo: `npm run demo:fail-driver`.
-- **Card declined** - release stock, order `CANCELLED/PAYMENT_DECLINED`. Use
-  card token `tok_decline`.
-- **Out of stock** - order `CANCELLED/OUT_OF_STOCK`, nothing else touched.
-- **Compensation fails** - retried with backoff; after 5 attempts the saga
-  stays `COMPENSATING` (stuck) for manual review instead of silently giving up.
-- **Orchestrator crash** - on restart the service resumes non-terminal sagas
-  from the persisted step log. Idempotency keys (`<orderId>:<STEP>:<DO|UNDO>`)
-  make re-execution safe on every service.
-
-## The three hard parts (what the project demonstrates)
-
-1. **Distributed transactions without 2PC.** Orchestrated Saga over HTTP
-   commands with a persisted state machine (`packages/saga-core`). Each
-   service's command is one local transaction plus an idempotency marker.
-2. **Polymorphic menus.** Pizza (nested modifier groups: half-pepperoni,
-   gluten-free crust), drinks (sizes) and parcel services share one MongoDB
-   collection. Stock is reserved with a guarded atomic `$inc`
-   (`onHand - reserved >= qty`) inside a multi-document transaction, so
-   concurrent orders cannot oversell - tested with 50 parallel orders for 10
-   units.
-3. **Real-time geolocation.** Driver GPS pings go to dispatch, which samples
-   breadcrumbs into Postgres (never every ping) and broadcasts on a per-order
-   channel. Two modes behind one adapter: `local` (built-in WebSocket, no
-   auth, dev only) and `supabase` (Realtime Broadcast on private channels;
-   RLS policies in `services/dispatch/db/supabase-rls.sql`).
-
-## Repo layout
-
-```
-packages/saga-core/      persisted orchestrator state machine (engine-agnostic)
-services/order/          orders API + saga wiring + static demo UI
-services/menu/           MongoDB menus/inventory
-services/payment/        MySQL payments + mock gateway
-services/dispatch/       Postgres/PostGIS drivers + GPS realtime adapter
-web/                     customer + driver demo pages (Leaflet/OpenStreetMap)
-scripts/                 seed, failure-injection demo, CLI driver simulator
-PLAN.md  CONVENTIONS.md  DECISIONS.md  docker-compose.yml
-```
-
-## Testing
+The seed is non-destructive: existing menus/drivers are left unchanged. The initial
+catalog is starter content, not a real restaurant integration. No driver is invented
+by default. For a **local-only** example driver:
 
 ```bash
-npm test        # 36 tests: unit + real-MongoDB integration + 4-service HTTP e2e
-npm run lint
+# POSIX; in PowerShell: $env:SEED_EXAMPLE_DRIVERS="1"
+SEED_EXAMPLE_DRIVERS=1 node --env-file=.env scripts/seed.mjs
 ```
 
-Useful demos: `npm run demo:fail-driver` (forced compensation), the
-concurrency test in `services/menu/test/menu.int.test.js` (no oversell), and
-placing an order with `tok_decline` in the UI.
+Customer: http://localhost:3000 . Kitchen workspace: http://localhost:3000/driver.html .
+The local workspace key is the `OPERATOR_TOKEN` in `.env`. Replace it before launch.
+MySQL binds only to loopback port **3307** by default, avoiding common Windows 3306
+conflicts. Internal services/databases bind only to loopback in local compose.
 
-## Verified vs not verified
+To pull updates without wiping existing data:
 
-- Verified locally by tests: saga state machine (all failure cases), MongoDB
-  reserve/release on a real `mongod` including 50-way concurrency, payment
-  state machine and ledger, dispatch nearest-driver and idempotency, and the
-  full 4-service saga over real HTTP (with in-memory DB stand-ins).
-- Verified only by construction (needs `docker compose up`): the MySQL and
-  Postgres repositories, whose SQL mirrors the tested memory stand-ins. The
-  compose path is scripted but was not executed in the build sandbox (no
-  Docker there).
-- Supabase mode is code-complete (Broadcast via REST, RLS policies included)
-  but untested against a live Supabase project; it needs a hosted project and
-  `REALTIME_MODE=supabase` with `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY`.
-- `local` realtime mode has no authentication. Treat it as demo-only.
+```bash
+git pull
+npm ci
+docker compose up -d --build
+```
 
-## Honest limits
+Never run `docker compose down -v` as an upgrade step. Existing order/dispatch/payment
+schemas stay compatible. The platform account/checkout table and index are created
+additively at order-service startup. The Mongo migration drops the old destructive
+reservation TTL index, not the records.
 
-- Service-to-service transport is HTTP with retries, not a broker. The
-  transactional outbox is written for order status events (durable audit
-  trail); a relay to RabbitMQ/Kafka is a documented upgrade, not built.
-- The payment gateway is a deterministic mock (`tok_ok` / `tok_decline` /
-  limit). No real card network is involved; no card data is stored anywhere
-  (gateway tokens only, integer paise only).
-- MongoDB transactions require a replica set; compose runs a one-node `rs0`.
-- Saga isolation anomalies are mitigated (semantic stock locks, SKIP LOCKED,
-  unique constraints), not eliminated; the `PENDING` state is visible to
-  customers by design.
+## Test without Docker
+
+```bash
+npm ci
+npm run lint
+npm test                 # 49 tests incl real MongoDB + four-service HTTP integration
+npm audit --audit-level=moderate
+npx playwright install chromium
+npm run test:browser     # real browser, isolated ephemeral preview data
+npm run preview:local    # explicit in-memory preview only, never production storage
+```
+
+`preview:local` uses ephemeral sample data and the test-only key `preview-operator-only`.
+It is clearly a separate script from the durable database-backed production entrypoint.
+Browser screenshots are written to `/tmp/gather-screenshots` (override `SCREENSHOT_DIR`).
+CI additionally runs `test:db` against disposable MySQL 8 and Postgres 16/PostGIS.
+The database script refuses to run without `ALLOW_DISPOSABLE_DB_TESTS=1`.
+
+## Production deployment
+
+See [deploy/OPERATIONS.md](deploy/OPERATIONS.md), [.env.example](.env.example),
+[docker-compose.prod.yml](docker-compose.prod.yml) and [the implementation plan](docs/plans/PLATFORM.md).
+Only Caddy exposes ports 80/443. Databases and internal APIs have no host port bindings.
+Production rejects missing/weak service tokens, operator tokens and a non-HTTPS origin.
+No paid hosting or domain is provisioned by this repository.
+
+## Maps
+
+Set `GOOGLE_MAPS_API_KEY` in the environment. It is never compiled into source or
+committed. **A Maps JavaScript browser key is visible in the browser by design**;
+restrict it to the intended websites and APIs. Google's demo key is for testing,
+not a production credential. The keyless state displays the saved destination and
+coordinates, not a fake map. Driver positions appear only after GPS is shared and
+are hidden after two minutes without a fresh update. There are no invented ETAs.
+
+## Data boundaries and remaining launch gates
+
+- The deployment is for one kitchen and a configured delivery radius (10 km default).
+  Supply a real catalog, stock and driver roster before serving customers.
+- Kitchen access is a single shared operator key, held in memory only by the browser.
+  For multiple untrusted staff, add per-person roles, audit identity and revocation.
+- Password reset, email verification, online payment, messaging, cancellation/refund
+  workflow, tax invoicing and automated account deletion are not implemented.
+- Fulfillment uses idempotent cross-service side effects and atomic state compare-and-set.
+  Cash collection is an operator attestation, not bank reconciliation.
+- MongoDB is private-network-only in the supplied profile, without separate auth.
+  A hostile-host/multi-tenant environment needs TLS/auth and least-privilege DB roles.
+- One orchestrator instance is supported. Horizontal scaling needs a saga worker lease.
+- Rate limits are per-process. Add edge/distributed limits before multi-instance launch.
+- Backups/restore drills, privacy policy, business terms, TLS/domain and monitoring are
+  operator responsibilities. Do not claim compliance or a penetration test from unit tests.
+
+## Verification record
+
+Local verification: lint clean, 49 tests green, npm audit zero reported vulnerabilities;
+real browser checkout/account/cart/history/operator flow reached DELIVERED, zero JS errors;
+customer and kitchen desktop/mobile screenshots inspected. Real MongoDB is tested locally.
+MySQL/Postgres/PostGIS CI checks and Docker build/runtime are **not yet claimed green**
+until the current commit's CI run is observed. Laptop Docker and live Google Maps are
+separate checks, not implied by a local preview.

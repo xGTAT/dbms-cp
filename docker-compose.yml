@@ -6,7 +6,7 @@ services:
       MYSQL_DATABASE: payments
       MYSQL_USER: payment
       MYSQL_PASSWORD: payment_dev_pw
-    ports: ["3306:3306"]
+    ports: ["127.0.0.1:${MYSQL_PORT:-3307}:3306"]
     volumes:
       - ./services/payment/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
       - mysql-data:/var/lib/mysql
@@ -19,7 +19,7 @@ services:
   mongo:
     image: mongo:7
     command: ["--replSet", "rs0", "--bind_ip_all"]
-    ports: ["27017:27017"]
+    ports: ["127.0.0.1:27017:27017"]
     volumes:
       - mongo-data:/data/db
     healthcheck:
@@ -32,7 +32,7 @@ services:
     image: postgis/postgis:16-3.4
     environment:
       POSTGRES_PASSWORD: postgres_dev_pw
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:${PGPORT:-5432}:5432"]
     volumes:
       - ./services/order/db/init.sql:/docker-entrypoint-initdb.d/10-order.sql:ro
       - ./services/dispatch/db/init.sql:/docker-entrypoint-initdb.d/20-dispatch.sql:ro
@@ -46,50 +46,57 @@ services:
   menu:
     build: { context: ., dockerfile: services/menu/Dockerfile }
     environment:
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-local-service-token-not-for-production}
       PORT_MENU: 3001
       MONGODB_URI: mongodb://mongo:27017/menus?replicaSet=rs0&directConnection=true
-      DEV_TOGGLES: "1"
-    ports: ["3001:3001"]
+      DEV_TOGGLES: "0"
+    ports: ["127.0.0.1:3001:3001"]
     depends_on:
       mongo: { condition: service_healthy }
 
   payment:
     build: { context: ., dockerfile: services/payment/Dockerfile }
     environment:
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-local-service-token-not-for-production}
       PORT_PAYMENT: 3002
       MYSQL_HOST: mysql
       MYSQL_USER: payment
       MYSQL_PASSWORD: payment_dev_pw
       MYSQL_DATABASE: payments
-      DEV_TOGGLES: "1"
-    ports: ["3002:3002"]
+      DEV_TOGGLES: "0"
+    ports: ["127.0.0.1:3002:3002"]
     depends_on:
       mysql: { condition: service_healthy }
 
   dispatch:
     build: { context: ., dockerfile: services/dispatch/Dockerfile }
     environment:
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-local-service-token-not-for-production}
       PORT_DISPATCH: 3003
       PGHOST: postgres
       PGPASSWORD: postgres_dev_pw
       PGDATABASE_DISPATCH: dispatch
       REALTIME_MODE: local
-      DEV_TOGGLES: "1"
-    ports: ["3003:3003"]
+      DEV_TOGGLES: "0"
+    ports: ["127.0.0.1:3003:3003"]
     depends_on:
       postgres: { condition: service_healthy }
 
   order:
     build: { context: ., dockerfile: services/order/Dockerfile }
     environment:
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-local-service-token-not-for-production}
       PORT_ORDER: 3000
+      OPERATOR_TOKEN: ${OPERATOR_TOKEN:-local-operator-change-before-launch}
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:3000}
       PGHOST: postgres
       PGPASSWORD: postgres_dev_pw
       PGDATABASE_ORDER: orders
       MENU_URL: http://menu:3001
       PAYMENT_URL: http://payment:3002
       DISPATCH_URL: http://dispatch:3003
-      DEV_TOGGLES: "1"
+      DEV_TOGGLES: "0"
     ports: ["3000:3000"]
     depends_on:
       postgres: { condition: service_healthy }

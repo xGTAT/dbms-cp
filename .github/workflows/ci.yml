@@ -1,19 +1,59 @@
 name: ci
-on:
-  push:
-  pull_request:
+on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+        with: {node-version: 22, cache: npm}
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - run: npm audit --audit-level=moderate
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-screenshots
+          path: /tmp/gather-screenshots
+  databases:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
         env:
-          # mongodb-memory-server downloads a mongod binary on first run
-          MONGOMS_DOWNLOAD_DIR: /tmp/mongod-binaries
+          MYSQL_ROOT_PASSWORD: disposable-test-root
+          MYSQL_DATABASE: payments
+          MYSQL_USER: payment
+          MYSQL_PASSWORD: disposable-payment
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -pdisposable-test-root"
+          --health-interval=10s --health-timeout=5s --health-retries=20
+      postgres:
+        image: postgis/postgis:16-3.4
+        env: {POSTGRES_PASSWORD: disposable-pg}
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=10s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - name: Initialize disposable schemas
+        env: {PGPASSWORD: disposable-pg}
+        run: |
+          psql -h localhost -U postgres -f services/order/db/init.sql
+          psql -h localhost -U postgres -f services/dispatch/db/init.sql
+          mysql -h 127.0.0.1 -uroot -pdisposable-test-root payments < services/payment/db/init.sql
+      - run: npm run test:db
+        env:
+          ALLOW_DISPOSABLE_DB_TESTS: "1"
+          PGHOST: localhost
+          PGPASSWORD: disposable-pg
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PASSWORD: disposable-payment

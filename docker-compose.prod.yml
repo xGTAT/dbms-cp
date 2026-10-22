@@ -1,0 +1,142 @@
+# Standalone production profile. Start with:
+# docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?required}
+      MYSQL_DATABASE: payments
+      MYSQL_USER: payment
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?required}
+    volumes:
+      - ./services/payment/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - mysql-prod:/var/lib/mysql
+    healthcheck:
+      test: [CMD-SHELL, 'mysqladmin ping -h localhost -p"$$MYSQL_ROOT_PASSWORD" --silent']
+      interval: 10s
+      timeout: 5s
+      retries: 30
+  mongo:
+    # Private internal network only; no host ports. Replica set required for transactions.
+    image: mongo:7
+    restart: unless-stopped
+    command: [--replSet, rs0, --bind_ip_all]
+    volumes:
+      - mongo-prod:/data/db
+    healthcheck:
+      test: [CMD, mongosh, --quiet, --eval, 'try { rs.status().ok } catch (e) { rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "mongo:27017" }] }).ok }']
+      interval: 10s
+      timeout: 5s
+      retries: 30
+  postgres:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${PGPASSWORD:?required}
+    volumes:
+      - ./services/order/db/init.sql:/docker-entrypoint-initdb.d/10-order.sql:ro
+      - ./services/dispatch/db/init.sql:/docker-entrypoint-initdb.d/20-dispatch.sql:ro
+      - pg-prod:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+  menu:
+    build: {context: ., dockerfile: services/menu/Dockerfile}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?required}
+      MONGODB_URI: mongodb://mongo:27017/menus?replicaSet=rs0&directConnection=true
+      DEV_TOGGLES: "0"
+    depends_on:
+      mongo: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, 'fetch("http://localhost:3001/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+  payment:
+    build: {context: ., dockerfile: services/payment/Dockerfile}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?required}
+      MYSQL_HOST: mysql
+      MYSQL_USER: payment
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?required}
+      MYSQL_DATABASE: payments
+      DEV_TOGGLES: "0"
+    depends_on:
+      mysql: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, 'fetch("http://localhost:3002/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+  dispatch:
+    build: {context: ., dockerfile: services/dispatch/Dockerfile}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?required}
+      PGHOST: postgres
+      PGPASSWORD: ${PGPASSWORD:?required}
+      PGDATABASE_DISPATCH: dispatch
+      DEV_TOGGLES: "0"
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, 'fetch("http://localhost:3003/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+  order:
+    build: {context: ., dockerfile: services/order/Dockerfile}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?required}
+      OPERATOR_TOKEN: ${OPERATOR_TOKEN:?required}
+      TRUST_PROXY: "1"
+      PUBLIC_ORIGIN: https://${DOMAIN:?required}
+      PGHOST: postgres
+      PGPASSWORD: ${PGPASSWORD:?required}
+      PGDATABASE_ORDER: orders
+      MENU_URL: http://menu:3001
+      PAYMENT_URL: http://payment:3002
+      DISPATCH_URL: http://dispatch:3003
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      KITCHEN_NAME: ${KITCHEN_NAME:-Gather Kitchen}
+      DELIVERY_RADIUS_M: ${DELIVERY_RADIUS_M:-10000}
+      DEV_TOGGLES: "0"
+    depends_on:
+      postgres: {condition: service_healthy}
+      menu: {condition: service_healthy}
+      dispatch: {condition: service_healthy}
+      payment: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, 'fetch("http://localhost:3000/ready").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))']
+      interval: 15s
+      timeout: 10s
+      retries: 10
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?required}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      order: {condition: service_healthy}
+volumes:
+  mysql-prod:
+  mongo-prod:
+  pg-prod:
+  caddy-data:
+  caddy-config:
