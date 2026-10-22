@@ -5,7 +5,7 @@
  * BEFORE the transaction opens (never hold row locks across network IO).
  */
 import mysql from 'mysql2/promise';
-import { ApiError, conflict, notFound, declinedErr } from './errors.js';
+import { conflict, notFound, declinedErr } from './errors.js';
 
 export async function connectMysql(env = process.env) {
   const pool = mysql.createPool({

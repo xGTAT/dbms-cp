@@ -1,9 +1,16 @@
 import Fastify from 'fastify';
+import cors from '@fastify/cors';
+import fastifyStatic from '@fastify/static';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { ApiError } from './errors.js';
 
 export function buildApp({ repo, saga, captureBeforeAssign = false }) {
   const app = Fastify({ logger: false });
+  app.register(cors, { origin: true });
+  const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../web');
+  app.register(fastifyStatic, { root: webRoot });
 
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof ApiError) return reply.status(err.status).send({ error: err.code, message: err.message });

@@ -1,5 +1,5 @@
 import { buildApp } from './app.js';
-import { makeOrderPgRepo, connectOrderPg } from './repo.pg.js';
+import { connectOrderPg } from './repo.pg.js';
 import { createClients } from './client.js';
 import { createOrderSaga } from './orchestrator.js';
 

@@ -1,8 +1,10 @@
 import Fastify from 'fastify';
+import cors from '@fastify/cors';
 import { ApiError } from './errors.js';
 
 export function buildApp({ repo, realtime, devToggles = false }) {
   const app = Fastify({ logger: false });
+  app.register(cors, { origin: true });
   const toggles = { failAssign: null };
 
   app.setErrorHandler((err, _req, reply) => {
