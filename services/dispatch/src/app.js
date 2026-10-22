@@ -1,0 +1,60 @@
+import Fastify from 'fastify';
+import { ApiError } from './errors.js';
+
+export function buildApp({ repo, realtime, devToggles = false }) {
+  const app = Fastify({ logger: false });
+  const toggles = { failAssign: null };
+
+  app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof ApiError) return reply.status(err.status).send({ error: err.code, message: err.message });
+    return reply.status(500).send({ error: 'INTERNAL', message: err.message });
+  });
+
+  app.get('/health', async () => ({ ok: true, service: 'dispatch', realtime: realtime.mode }));
+  app.get('/drivers', async () => ({ drivers: await repo.listDrivers() }));
+  app.get('/assignments/:orderId', async (req) => repo.getAssignment(req.params.orderId));
+
+  app.post('/commands/assign', async (req) => {
+    const { orderId, pickup } = req.body || {};
+    if (!orderId || !pickup || typeof pickup.lat !== 'number' || typeof pickup.lng !== 'number') {
+      throw new ApiError(400, 'BAD_REQUEST', 'orderId and pickup {lat,lng} are required');
+    }
+    if (toggles.failAssign) {
+      const code = toggles.failAssign;
+      toggles.failAssign = null;
+      throw new ApiError(409, code, `injected failure: ${code}`);
+    }
+    return repo.assignDriver({ orderId, pickup });
+  });
+
+  app.post('/commands/release', async (req) => {
+    const { orderId } = req.body || {};
+    if (!orderId) throw new ApiError(400, 'BAD_REQUEST', 'orderId is required');
+    return repo.releaseDriver({ orderId });
+  });
+
+  app.post('/location', async (req) => {
+    const { driverId, orderId, lat, lng, speed, heading } = req.body || {};
+    if (!driverId || typeof lat !== 'number' || typeof lng !== 'number') {
+      throw new ApiError(400, 'BAD_REQUEST', 'driverId, lat and lng are required');
+    }
+    await repo.updateLocation({ driverId, orderId, lat, lng });
+    if (orderId) {
+      await realtime.publish(orderId, { lat, lng, speed, heading, driverId, ts: Date.now() });
+    }
+    return { ok: true };
+  });
+
+  if (devToggles) {
+    app.post('/debug/toggles', async (req) => {
+      Object.assign(toggles, req.body || {});
+      return { toggles };
+    });
+    app.post('/debug/seed-drivers', async (req) => {
+      await repo.seedDrivers(req.body?.drivers || []);
+      return { ok: true };
+    });
+  }
+
+  return app;
+}
