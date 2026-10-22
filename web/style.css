@@ -4,3 +4,14 @@
 /* Bottom navigation remains in document flow so it cannot cover checkout controls. */
 @media(max-width:640px){header{flex-wrap:wrap;height:auto;padding-top:18px}nav{position:static;order:3;flex-basis:calc(100% + 40px);margin:15px -20px 0;padding:0 8px;border-top:1px solid var(--line);border-bottom:0;background:transparent}.workspace-header{flex-wrap:nowrap}.workspace-header .brand{flex-shrink:0}.workspace-header .workspace-title{display:none}.workspace-header .secondary{padding:10px 16px;white-space:nowrap}footer{padding-bottom:30px}#toast{bottom:20px}}
 .hero-copy>.eyebrow{color:#984022}.hero-copy>p{color:#565d52}
+
+.pay-choice{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pay-option{cursor:pointer}
+.pay-option input{position:absolute;opacity:0}
+.pay-option span{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:12px;align-items:center;padding:14px 16px;border:1.5px solid var(--line,#dcd6cb);border-radius:14px;background:#fff;transition:border-color .2s,transform .2s}
+.pay-option svg{grid-row:1/3;width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7}
+.pay-option small{color:#5b564e;font-size:12px}
+.pay-option input:checked+span{border-color:currentColor}
+.pay-option input:focus-visible+span{outline:2px solid currentColor;outline-offset:2px}
+.ledger{margin-top:12px}
+@media (prefers-reduced-motion:reduce){.pay-option span{transition:none}}

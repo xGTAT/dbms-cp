@@ -85,6 +85,16 @@ Only Caddy exposes ports 80/443. Databases and internal APIs have no host port b
 Production rejects missing/weak service tokens, operator tokens and a non-HTTPS origin.
 No paid hosting or domain is provisioned by this repository.
 
+## Debug log
+
+The terminal stays quiet on purpose (warnings and errors only). Everything else, including every saga step and each call between services, goes to `./logs/order.log`, `menu.log`, `payment.log` and `dispatch.log` as one JSON event per line. Run `docker compose up -d --build`, then `docker compose logs -f order` or open the files. Set `LOG_LEVEL=debug` in `.env` to see everything in the terminal.
+
+When an order is cancelled, search `order.log` for `order.cancelled` (the failing step and code) and `upstream.rejected` (what the other service answered).
+
+## Mock payment
+
+Pay now (demo) runs a real database transaction flow with no real money or card data: hold, assign a driver, capture, all recorded in an append-only ledger. A failure at any step rolls back through the saga, releasing stock and voiding the hold. Duplicate checkouts never charge twice. Cash on delivery remains available.
+
 ## Maps
 
 Set `GOOGLE_MAPS_API_KEY` in the environment. It is never compiled into source or

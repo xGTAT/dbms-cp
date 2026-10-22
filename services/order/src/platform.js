@@ -8,7 +8,7 @@ const fail = (statusCode, message) => Object.assign(new Error(message), { status
 const finitePoint = p => p && Number.isFinite(p.lat) && Math.abs(p.lat) <= 90 && Number.isFinite(p.lng) && Math.abs(p.lng) <= 180;
 const transitions = { CONFIRMED: 'PREPARING', PREPARING: 'READY', READY: 'OUT_FOR_DELIVERY', OUT_FOR_DELIVERY: 'DELIVERED' };
 
-export function registerPlatform(app, { store, repo, saga, env = process.env }) {
+export function registerPlatform(app, { store, repo, saga, env = process.env, log = null }) {
   const production = env.NODE_ENV === 'production';
   const restaurantId = env.RESTAURANT_ID || 'rest_42';
   const pickup = { lat: Number(env.PICKUP_LAT || 18.4636), lng: Number(env.PICKUP_LNG || 73.8681) };
@@ -50,6 +50,11 @@ export function registerPlatform(app, { store, repo, saga, env = process.env }) 
     if (!checkout || checkout.customerId !== user.id) throw fail(404,'Order not found.');
     return checkout;
   }
+  async function paymentView(checkout,order) {
+    if (checkout.payment==='cod' || !checkout.payment) return { method:'cod', label:'Cash on delivery', status: order.status==='CONFIRMED'?'DUE':'NONE', ledger:[] };
+    try { const p=await upstream('payment',`/payments/${checkout.orderId}`); return { method:'mock', label:'Demo payment', status:p.status, amountMinor:Number(p.amount_minor), ledger:(p.ledger||[]).map(l=>({kind:l.kind,amountMinor:Number(l.amount_minor),at:l.created_at})) }; }
+    catch { return { method:'mock', label:'Demo payment', status: order.status==='CANCELLED'?'NOT_CHARGED':'PENDING', ledger:[] }; }
+  }
   async function present(checkout) {
     const order = await repo.getOrder(checkout.orderId);
     const fulfillment = await store.get('fulfillment',checkout.orderId);
@@ -62,7 +67,7 @@ export function registerPlatform(app, { store, repo, saga, env = process.env }) 
         if (d) { const location = await store.get('location',checkout.orderId); driver = { name:d.name, ...(location && Date.now()-location.at<120000 ? {lat:location.lat,lng:location.lng,locationAt:location.at} : {}) }; }
       } catch { /* map remains unavailable, never substitute a position */ }
     }
-    return { ...checkout, status:order.status, stage:order.status==='CONFIRMED' ? (fulfillment?.stage || 'CONFIRMED') : order.status, failureReason:order.failure_reason, driver, events:fulfillment?.events || [], payment:'Cash on delivery' };
+    return { ...checkout, status:order.status, stage:order.status==='CONFIRMED' ? (fulfillment?.stage || 'CONFIRMED') : order.status, failureReason:order.failure_reason, driver, events:fulfillment?.events || [], payment:await paymentView(checkout,order) };
   }
   app.addHook('onRequest',async (req,reply)=>{
     reply.header('Content-Security-Policy', "default-src 'self'; script-src 'self' https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com; connect-src 'self' https://*.googleapis.com https://*.gstatic.com https://*.google.com; frame-src https://www.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
@@ -84,7 +89,7 @@ export function registerPlatform(app, { store, repo, saga, env = process.env }) 
     try { await store.get('readiness','probe');await Promise.all(['menu','dispatch','payment'].map(s=>upstream(s,'/health')));return {ok:true}; }
     catch { return reply.status(503).send({ok:false}); }
   });
-  app.get('/api/config',async()=>({ name:env.KITCHEN_NAME || 'Gather Kitchen', restaurantId, pickup, mapsKey:env.GOOGLE_MAPS_API_KEY || '', currency:'INR', paymentMode:'cod' }));
+  app.get('/api/config',async()=>({ name:env.KITCHEN_NAME || 'Gather Kitchen', restaurantId, pickup, mapsKey:env.GOOGLE_MAPS_API_KEY || '', currency:'INR', paymentMode:'mock', paymentModes:['mock','cod'] }));
   app.get('/api/menu',async()=>upstream('menu',`/menus/${restaurantId}`));
   app.post('/api/auth/register',async(req,reply)=>{
     const { name,email:raw,password }=req.body||{},email=String(raw||'').trim().toLowerCase();
@@ -113,18 +118,18 @@ export function registerPlatform(app, { store, repo, saga, env = process.env }) 
     user.address={line:a.line.trim(),phone:a.phone,lat:a.lat,lng:a.lng,note:String(a.note||'').slice(0,200)};await store.put('user',user.email,user);return{user:publicUser(user)};
   });
   app.post('/api/orders',async(req,reply)=>{
-    const user=await current(req),{items,address}=req.body||{},key=req.headers['idempotency-key'];
+    const user=await current(req),{items,address}=req.body||{},payment=(req.body||{}).payment==='cod'?'cod':'mock',key=req.headers['idempotency-key'];
     if(typeof key!=='string'||!/^[\w-]{16,80}$/.test(key))throw fail(400,'A checkout key is required.');
     if(!Array.isArray(items)||items.length<1||items.length>30||items.some(i=>!Number.isInteger(i.qty)||i.qty<1||i.qty>20||!Array.isArray(i.modifiers)||i.modifiers.length>12))throw fail(400,'Check your item quantities.');
     if(!address||typeof address.line!=='string'||address.line.length<8||address.line.length>300||!/^\+?[\d ()-]{8,20}$/.test(address.phone||'')||!finitePoint(address))throw fail(400,'Complete your delivery address and map coordinates.');
-    const fingerprint=digest(JSON.stringify({items,address})),keyId=`${user.id}:${key}`,old=await store.get('key',keyId);
+    const fingerprint=digest(JSON.stringify({items,address,payment})),keyId=`${user.id}:${key}`,old=await store.get('key',keyId);
     if(old){if(old.fingerprint!==fingerprint)throw fail(409,'This checkout key was already used for different items.');const c=await store.get('checkout',old.orderId);if(!c)throw fail(409,'Checkout is being prepared. Retry with the same key.');return reply.status(202).send({orderId:c.orderId});}
     if (Math.hypot(address.lat-pickup.lat, (address.lng-pickup.lng)*Math.cos(pickup.lat*Math.PI/180))*111000 > Number(env.DELIVERY_RADIUS_M || 10000)) throw fail(400,'This address is outside our delivery area.');
     const {items:menu}=await upstream('menu',`/menus/${restaurantId}`);
     let totalMinor=0;
     const lines=items.map(line=>{const item=menu.find(i=>i._id===line.itemId);let priced;try{priced=priceLine(item,line);}catch(err){throw fail(err.status || 400,err.message);}totalMinor+=priced.unitMinor*line.qty;return{...line,name:item.name,unitMinor:priced.unitMinor};});
-    const orderId=randomUUID(),checkout={orderId,customerId:user.id,customerName:user.name,items:lines,address:{line:address.line.trim(),phone:address.phone,note:String(address.note||'').slice(0,200),lat:address.lat,lng:address.lng},totalMinor,createdAt:new Date().toISOString()};
-    const order={orderId,customerId:user.id,restaurantId,items,cardToken:'cod',pickup,dropoff:address};
+    const orderId=randomUUID(),checkout={orderId,customerId:user.id,customerName:user.name,items:lines,address:{line:address.line.trim(),phone:address.phone,note:String(address.note||'').slice(0,200),lat:address.lat,lng:address.lng},totalMinor,payment,createdAt:new Date().toISOString()};
+    const order={orderId,customerId:user.id,restaurantId,items,cardToken:payment==='cod'?'cod':'tok_mock_ok',pickup,dropoff:address};
     if(repo.createCheckout) {
       if(!await repo.createCheckout({keyId,fingerprint,checkout,order}))throw fail(409,'Checkout already in progress. Retry with the same key.');
     } else {
@@ -132,7 +137,7 @@ export function registerPlatform(app, { store, repo, saga, env = process.env }) 
       try {await store.put('checkout',orderId,checkout);await repo.createOrder(order);await repo.createSaga(orderId);}
       catch(e){await store.remove('checkout',orderId);await store.remove('key',keyId);throw e;}
     }
-    saga.execute({orderId,customerId:user.id,restaurantId,items,cardToken:'cod',paymentMethod:'cod',pickup,dropoff:address}).catch(e=>app.log.error(e));
+    saga.execute({orderId,customerId:user.id,restaurantId,items,cardToken:payment==='cod'?'cod':'tok_mock_ok',paymentMethod:payment,pickup,dropoff:address}).catch(e=>log?.error('saga.crashed',{orderId,err:e}));
     return reply.status(202).send({orderId});
   });
   app.get('/api/orders',async req=>{const u=await current(req);const cs=(store.customerOrders?await store.customerOrders(u.id):(await store.list('checkout')).filter(c=>c.customerId===u.id)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,100);return{orders:await Promise.all(cs.map(present))};});
@@ -140,16 +145,16 @@ export function registerPlatform(app, { store, repo, saga, env = process.env }) 
   app.get('/api/operator/orders',async req=>{operator(req);const cs=(store.recentOrders?await store.recentOrders():await store.list('checkout')).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,200);return{orders:await Promise.all(cs.map(present))};});
   app.post('/api/operator/orders/:id/advance',async req=>{
     operator(req);const id=req.params.id,checkout=await store.get('checkout',id);if(!checkout)throw fail(404,'Order not found.');
-    const order=await repo.getOrder(id);if(order.status!=='CONFIRMED')throw fail(409,'Only confirmed orders can be fulfilled.');
+    const order=await repo.getOrder(id);if(order.status!=='CONFIRMED')throw fail(409,'Only confirmed orders can be fulfilled.');const checkout0=await store.get('checkout',id)||{};
     const old=await store.get('fulfillment',id),stage=old?.stage||'CONFIRMED',next=transitions[stage];
     if(req.body?.stage!==next||!next)throw fail(409,'Order changed. Refresh before continuing.');
     // Side effects are idempotent. A crash before compare-and-set can be retried.
     if(next==='PREPARING')await upstream('menu','/commands/consume',{orderId:id});
     if(next==='DELIVERED'){
-      if(req.body.cashCollected!==true)throw fail(400,'Confirm cash was collected before completing delivery.');
+      if(checkout0.payment==='cod'&&req.body.cashCollected!==true)throw fail(400,'Confirm cash was collected before completing delivery.');
       await upstream('dispatch','/commands/release',{orderId:id});
     }
-    const value={stage:next,events:[...(old?.events||[]),{stage:next,at:new Date().toISOString()}],cashCollected:next==='DELIVERED'};
+    const value={stage:next,events:[...(old?.events||[]),{stage:next,at:new Date().toISOString()}],cashCollected:next==='DELIVERED'&&checkout0.payment==='cod'};
     const saved=old?await store.cas('fulfillment',id,old,value):await store.insert('fulfillment',id,value);
     if(!saved)throw fail(409,'Order changed. Refresh before continuing.');return present(checkout);
   });

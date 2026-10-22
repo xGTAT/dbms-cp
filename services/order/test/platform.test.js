@@ -44,14 +44,14 @@ describe('platform security and customer lifecycle',()=>{
  expect((await send('POST','/api/orders',{items,address:{...address,lat:20}},h)).statusCode).toBe(400);
  });
  it('creates a COD order with server prices and no card gateway call',async()=>{
- const r=await send('POST','/api/orders',{items,address,totalMinor:1},{cookie,'idempotency-key':'checkout-once-12345'});expect(r.statusCode).toBe(202);orderId=r.json().orderId;
+ const r=await send('POST','/api/orders',{items,address,totalMinor:1,payment:'cod'},{cookie,'idempotency-key':'checkout-once-12345'});expect(r.statusCode).toBe(202);orderId=r.json().orderId;
  for(let i=0;i<30;i++){if((await repo.getOrder(orderId)).status==='CONFIRMED')break;await new Promise(r=>setTimeout(r,10));}
  const o=(await send('GET',`/api/orders/${orderId}`,null,{cookie})).json();expect(o.status).toBe('CONFIRMED');expect(o.totalMinor).toBe(29900);expect(o.driver.name).toBe('Test partner');expect(o.driver.lat).toBeUndefined();expect(o.card_token).toBeUndefined();
  });
  it('replays identical checkout and rejects changed-payload replay',async()=>{
  const h={cookie,'idempotency-key':'checkout-once-12345'};
- expect((await send('POST','/api/orders',{items,address},h)).json().orderId).toBe(orderId);
- expect((await send('POST','/api/orders',{items:[{...items[0],qty:2}],address},h)).statusCode).toBe(409);
+ expect((await send('POST','/api/orders',{items,address,payment:'cod'},h)).json().orderId).toBe(orderId);
+ expect((await send('POST','/api/orders',{items:[{...items[0],qty:2}],address,payment:'cod'},h)).statusCode).toBe(409);
  });
  it('isolates orders between accounts and removes legacy unauthenticated routes',async()=>{
  expect((await send('GET',`/api/orders/${orderId}`,null,{cookie:otherCookie})).statusCode).toBe(404);
