@@ -18,13 +18,14 @@ services:
 
   mongo:
     image: mongo:7
-    command: ["--replSet", "rs0", "--bind_ip_all"]
+    command: ["--replSet", "rs0", "--bind_ip_all", "--quiet", "--setParameter", "diagnosticDataCollectionEnabled=false"]
     ports: ["127.0.0.1:27017:27017"]
     volumes:
       - mongo-data:/data/db
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }).ok }"]
-      interval: 5s
+      interval: 15s
+      start_interval: 2s
       timeout: 5s
       retries: 20
 
@@ -48,9 +49,13 @@ services:
     environment:
       SERVICE_TOKEN: ${SERVICE_TOKEN:-local-service-token-not-for-production}
       PORT_MENU: 3001
+      LOG_LEVEL: ${LOG_LEVEL:-warn}
+      LOG_DIR: /logs
       MONGODB_URI: mongodb://mongo:27017/menus?replicaSet=rs0&directConnection=true
       DEV_TOGGLES: "0"
     ports: ["127.0.0.1:3001:3001"]
+    volumes:
+      - ./logs:/logs
     depends_on:
       mongo: { condition: service_healthy }
 
@@ -59,12 +64,16 @@ services:
     environment:
       SERVICE_TOKEN: ${SERVICE_TOKEN:-local-service-token-not-for-production}
       PORT_PAYMENT: 3002
+      LOG_LEVEL: ${LOG_LEVEL:-warn}
+      LOG_DIR: /logs
       MYSQL_HOST: mysql
       MYSQL_USER: payment
       MYSQL_PASSWORD: payment_dev_pw
       MYSQL_DATABASE: payments
       DEV_TOGGLES: "0"
     ports: ["127.0.0.1:3002:3002"]
+    volumes:
+      - ./logs:/logs
     depends_on:
       mysql: { condition: service_healthy }
 
@@ -73,12 +82,16 @@ services:
     environment:
       SERVICE_TOKEN: ${SERVICE_TOKEN:-local-service-token-not-for-production}
       PORT_DISPATCH: 3003
+      LOG_LEVEL: ${LOG_LEVEL:-warn}
+      LOG_DIR: /logs
       PGHOST: postgres
       PGPASSWORD: postgres_dev_pw
       PGDATABASE_DISPATCH: dispatch
       REALTIME_MODE: local
       DEV_TOGGLES: "0"
     ports: ["127.0.0.1:3003:3003"]
+    volumes:
+      - ./logs:/logs
     depends_on:
       postgres: { condition: service_healthy }
 
@@ -87,6 +100,8 @@ services:
     environment:
       SERVICE_TOKEN: ${SERVICE_TOKEN:-local-service-token-not-for-production}
       PORT_ORDER: 3000
+      LOG_LEVEL: ${LOG_LEVEL:-warn}
+      LOG_DIR: /logs
       OPERATOR_TOKEN: ${OPERATOR_TOKEN:-local-operator-change-before-launch}
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:3000}
@@ -98,6 +113,8 @@ services:
       DISPATCH_URL: http://dispatch:3003
       DEV_TOGGLES: "0"
     ports: ["3000:3000"]
+    volumes:
+      - ./logs:/logs
     depends_on:
       postgres: { condition: service_healthy }
       menu: { condition: service_started }

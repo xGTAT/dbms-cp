@@ -50,7 +50,7 @@ export function buildSteps({ clients, order, captureBeforeAssign = false }) {
   return { steps, ctx };
 }
 
-export function createOrderSaga({ repo, clients, logger = () => {} }) {
+export function createOrderSaga({ repo, clients, logger = () => {}, log = null }) {
   const orchestrator = createOrchestrator({ store: repo, logger });
 
   async function execute(order, { captureBeforeAssign = false } = {}) {
@@ -59,6 +59,7 @@ export function createOrderSaga({ repo, clients, logger = () => {} }) {
     if (result.outcome === 'COMPLETED') {
       await repo.setOrderStatus(order.orderId, 'CONFIRMED', null, ctx.amountMinor);
     } else if (result.outcome === 'CANCELLED') {
+      log?.warn('order.cancelled', { orderId: order.orderId, step: result.failureStep, code: result.failureCode, undone: result.undone });
       await repo.setOrderStatus(order.orderId, 'CANCELLED', result.failureCode, ctx.amountMinor);
     } else {
       await repo.setOrderStatus(order.orderId, 'PENDING', `STUCK:${result.stuckAt}`, ctx.amountMinor);

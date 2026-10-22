@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { registerPlatform } from './platform.js';
 import { ApiError } from './errors.js';
 
-export function buildApp({ repo, saga, captureBeforeAssign = false, platform = null }) {
+export function buildApp({ repo, saga, captureBeforeAssign = false, platform = null, log = null }) {
   const app = Fastify({ logger: false, bodyLimit: 65536, trustProxy: platform?.env?.TRUST_PROXY === '1' });
   if (!platform) app.register(cors, { origin: false });
   if (platform) registerPlatform(app, { ...platform, repo, saga });
@@ -15,6 +15,7 @@ export function buildApp({ repo, saga, captureBeforeAssign = false, platform = n
   app.register(fastifyStatic, { root: webRoot });
 
   app.setErrorHandler((err, _req, reply) => {
+    if (!(err instanceof ApiError) && !err.statusCode) log?.error('request.failed',{url:_req.url,err}); else log?.debug('request.rejected',{url:_req.url,code:err.code,message:err.message});
     if (err instanceof ApiError) return reply.status(err.status).send({ error: err.code, message: err.message });
     return reply.status(err.statusCode || 500).send({ error: err.statusCode ? 'REQUEST_FAILED' : 'INTERNAL', message: err.statusCode ? err.message : 'Something went wrong. Please try again.' });
   });

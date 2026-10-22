@@ -6,5 +6,7 @@ COPY packages/saga-core/package.json packages/saga-core/
 RUN npm ci --omit=dev
 COPY services/menu services/menu
 COPY packages/security packages/security
+COPY packages/logging packages/logging
+RUN mkdir -p /logs && chown node:node /logs
 USER node
 CMD ["node", "services/menu/src/server.js"]
