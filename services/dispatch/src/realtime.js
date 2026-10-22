@@ -34,6 +34,7 @@ export function createRealtime(env = process.env) {
     };
   }
 
+  if (env.NODE_ENV === 'production') return { mode:'protected-polling', attach:()=>{}, publish:async()=>{}, close:async()=>{} };
   const watchers = new Map(); // orderId -> Set<ws>
   let wss = null;
   return {

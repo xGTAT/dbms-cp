@@ -70,5 +70,11 @@ export function makeMemoryRepo() {
     return { released };
   }
 
-  return { seed, getMenu, getStockLevels, reserveStock, releaseStock, priceOrderLines, close: async () => {} };
+  async function consumeStock({ orderId }) {
+    for (const r of reservations.values()) if (r.orderId===orderId && r.status==='RESERVED') {
+      r.status='CONSUMED'; stock.get(r.stockId).reserved-=r.qty; stock.get(r.stockId).onHand-=r.qty;
+    }
+    return {ok:true};
+  }
+  return { seed, getMenu, getStockLevels, reserveStock, releaseStock, priceOrderLines, consumeStock, close: async () => {} };
 }

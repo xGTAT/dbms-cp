@@ -13,5 +13,6 @@ export default [
       'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },
   },
+  { files: ['web/**/*.js'], languageOptions: { globals: { ...globals.browser } } },
   { ignores: ['node_modules/', 'coverage/', 'web/vendor/'] },
 ];

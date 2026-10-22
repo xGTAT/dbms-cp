@@ -7,7 +7,7 @@ const port = Number(process.env.PORT_MENU || 3001);
 const repo = await connectMongo(uri);
 const app = buildApp({ repo, devToggles: process.env.DEV_TOGGLES === '1' });
 await app.listen({ port, host: '0.0.0.0' });
-console.log(`menu service on :${port} (${uri})`);
+console.log(`menu service on :${port}`);
 
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, async () => { await app.close(); await repo.close(); process.exit(0); });

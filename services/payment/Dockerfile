@@ -4,4 +4,6 @@ COPY package.json package-lock.json ./
 COPY services/payment/package.json services/payment/
 RUN npm ci --omit=dev
 COPY services/payment services/payment
+COPY packages/security packages/security
+USER node
 CMD ["node", "services/payment/src/server.js"]

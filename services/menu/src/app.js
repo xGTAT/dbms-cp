@@ -1,17 +1,19 @@
+import { protectInternal } from '../../../packages/security/index.js';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import { ApiError } from './errors.js';
 
 export function buildApp({ repo, devToggles = false }) {
-  const app = Fastify({ logger: false });
-  app.register(cors, { origin: true });
+  const app = Fastify({ logger: false, bodyLimit: 65536 });
+  protectInternal(app);
+  app.register(cors, { origin: false });
   const toggles = { failReserve: null };
 
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof ApiError) {
       return reply.status(err.status).send({ error: err.code, message: err.message });
     }
-    return reply.status(500).send({ error: 'INTERNAL', message: err.message });
+    return reply.status(500).send({ error: 'INTERNAL', message: 'Service could not complete the request' });
   });
 
   app.get('/health', async () => ({ ok: true, service: 'menu' }));
@@ -36,6 +38,10 @@ export function buildApp({ repo, devToggles = false }) {
     return repo.reserveStock({ orderId, lines });
   });
 
+  app.post('/commands/consume', async req => {
+    if (!req.body?.orderId) throw new ApiError(400, 'BAD_REQUEST', 'orderId required');
+    return repo.consumeStock({orderId:req.body.orderId});
+  });
   app.post('/commands/release', async (req) => {
     const { orderId } = req.body || {};
     if (!orderId) return reply400(req, 'orderId is required');

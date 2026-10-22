@@ -16,10 +16,8 @@ export async function connectMongo(uri) {
     db.collection('menu_items').createIndex({ restaurantId: 1, type: 1 }),
     db.collection('menu_items').createIndex({ 'modifierGroups.options.stockKey': 1 }),
     db.collection('reservations').createIndex({ orderId: 1 }),
-    db.collection('reservations').createIndex(
-      { expiresAt: 1 }, { expireAfterSeconds: 0, partialFilterExpression: { status: 'RESERVED' } },
-    ),
   ]);
+  try { await db.collection('reservations').dropIndex('expiresAt_1'); } catch(e) { if(![26,27].includes(e.code)) throw e; }
   return makeMongoRepo({ client, db });
 }
 
@@ -135,6 +133,19 @@ export function makeMongoRepo({ client, db }) {
     return { released };
   }
 
+  async function consumeStock({ orderId }) {
+    const session = client.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const held = await reservations.find({ orderId, status: 'RESERVED' }, { session }).toArray();
+        for (const r of held) {
+          await reservations.updateOne({ _id:r._id, status:'RESERVED' }, { $set:{status:'CONSUMED'} }, { session });
+          await stock.updateOne({ _id:r.stockId }, { $inc:{reserved:-r.qty,onHand:-r.qty} }, { session });
+        }
+      });
+    } finally { await session.endSession(); }
+    return { ok:true };
+  }
   async function close() { await client.close(); }
-  return { seed, getMenu, getStockLevels, reserveStock, releaseStock, priceOrderLines, close };
+  return { seed, getMenu, getStockLevels, reserveStock, releaseStock, priceOrderLines, consumeStock, close };
 }

@@ -14,6 +14,9 @@ export function priceLine(item, line) {
   if (!item) throw notFound(`menu item ${line.itemId} not found`);
   if (item.available === false) throw badRequest(`${item.name} is unavailable`);
 
+  const modifiers=line.modifiers || [];
+  if(new Set(modifiers.map(m=>`${m.group}:${m.optionId}`)).size!==modifiers.length) throw badRequest('Duplicate modifier');
+  for(const m of modifiers) if(m.group!=='Size' && !(item.modifierGroups||[]).some(g=>g.name===m.group)) throw badRequest('Unknown modifier group');
   let unitMinor;
   const stockKeys = [];
   if (item.stockKey) stockKeys.push({ stockId: `${item.restaurantId}:${item.stockKey}`, qty });

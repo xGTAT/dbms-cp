@@ -1,15 +1,17 @@
+import { protectInternal } from '../../../packages/security/index.js';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import { ApiError } from './errors.js';
 
 export function buildApp({ repo, realtime, devToggles = false }) {
-  const app = Fastify({ logger: false });
-  app.register(cors, { origin: true });
+  const app = Fastify({ logger: false, bodyLimit: 65536 });
+  protectInternal(app);
+  app.register(cors, { origin: false });
   const toggles = { failAssign: null };
 
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof ApiError) return reply.status(err.status).send({ error: err.code, message: err.message });
-    return reply.status(500).send({ error: 'INTERNAL', message: err.message });
+    return reply.status(500).send({ error: 'INTERNAL', message: 'Service could not complete the request' });
   });
 
   app.get('/health', async () => ({ ok: true, service: 'dispatch', realtime: realtime.mode }));

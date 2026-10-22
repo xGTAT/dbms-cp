@@ -43,6 +43,9 @@ export function makePgRepo({ pool }) {
     const conn = await pool.connect();
     try {
       await conn.query('BEGIN');
+      await conn.query('SELECT pg_advisory_xact_lock(hashtext($1))', [orderId]);
+      const existing = await conn.query(`SELECT a.assignment_id, a.status, a.driver_id, d.name FROM assignment a JOIN driver d ON d.driver_id=a.driver_id WHERE a.order_id=$1`, [orderId]);
+      if(existing.rows[0]) { await conn.query('COMMIT'); return {...existing.rows[0],replayed:true}; }
       const { rows } = await conn.query(
         `WITH pick AS (
            SELECT driver_id FROM driver
