@@ -1,4 +1,7 @@
 // Explicit, ephemeral preview/test harness. Never used by production entrypoints.
+import { randomBytes, scrypt as scryptCb } from 'node:crypto';
+import { promisify } from 'node:util';
+const scrypt = promisify(scryptCb);
 import { buildApp as menuApp } from '../services/menu/src/app.js';
 import { makeMemoryRepo as menuRepo } from '../services/menu/src/repo.memory.js';
 import { menuItems,stockLevels } from '../services/menu/src/seed-data.js';
@@ -19,7 +22,12 @@ const m=menuApp({repo:mr}),p=paymentApp({repo:paymentRepo({gateway:createMockGat
 await m.listen({port:3001,host:'127.0.0.1'});await p.listen({port:3002,host:'127.0.0.1'});await d.listen({port:3003,host:'127.0.0.1'});
 const r=makeOrderMemoryRepo(),clients=createClients({menuUrl:'http://127.0.0.1:3001',paymentUrl:'http://127.0.0.1:3002',dispatchUrl:'http://127.0.0.1:3003'});
 const env={...process.env,MENU_URL:'http://127.0.0.1:3001',DISPATCH_URL:'http://127.0.0.1:3003',OPERATOR_TOKEN:process.env.OPERATOR_TOKEN||'preview-operator-only'};
-const a=buildApp({repo:r,saga:createOrderSaga({repo:r,clients}),platform:{store:memoryPlatformStore(),env}});
+const store=memoryPlatformStore();
+// Operator account for the workspace screenshots (admin sees every action).
+const salt=randomBytes(16).toString('hex');
+const hash=await scrypt(process.env.PREVIEW_PIN||'4170',salt,64);
+await store.put('operator','asha',{name:'Asha',role:'admin',salt,hash:hash.toString('hex')});
+const a=buildApp({repo:r,saga:createOrderSaga({repo:r,clients}),platform:{store,env}});
 await a.listen({port:3000,host:'127.0.0.1'});
 console.log('PREVIEW_READY');
 process.on('SIGTERM',async()=>{await Promise.all([a.close(),m.close(),p.close(),d.close()]);process.exit(0);});

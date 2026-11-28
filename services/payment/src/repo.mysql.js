@@ -95,5 +95,19 @@ export function makeMysqlRepo({ pool, gateway }) {
   const voidAuthorization = ({ orderId }) => transition({ orderId, from: 'AUTHORIZED', to: 'VOIDED', kind: 'VOID', stepKey: 'AUTHORIZE_PAYMENT:UNDO' });
   const refund = ({ orderId }) => transition({ orderId, from: 'CAPTURED', to: 'REFUNDED', kind: 'REFUND', stepKey: 'CAPTURE_PAYMENT:UNDO' });
 
-  return { getPayment, authorize, capture, voidAuthorization, refund, close: () => pool.end() };
+  /** Recent payments with their ledger entries, newest first (admin view). */
+  async function listPayments(limit = 100) {
+    const [rows] = await pool.query('SELECT * FROM payment ORDER BY payment_id DESC LIMIT ?', [limit]);
+    const out = [];
+    for (const p of rows) {
+      const [ledger] = await pool.query(
+        'SELECT kind, amount_minor, created_at FROM ledger_entry WHERE payment_id = ? ORDER BY entry_id',
+        [p.payment_id],
+      );
+      out.push({ ...p, ledger });
+    }
+    return out;
+  }
+
+  return { getPayment, authorize, capture, voidAuthorization, refund, listPayments, close: () => pool.end() };
 }

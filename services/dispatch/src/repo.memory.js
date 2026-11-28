@@ -60,5 +60,18 @@ export function makeMemoryRepo() {
     return { ...a, driver_name: drivers.get(a.driver_id)?.name };
   }
 
-  return { seedDrivers, listDrivers, assignDriver, releaseDriver, updateLocation, getAssignment, close: async () => {} };
+  async function addDriver({ name, lat, lng }) {
+    const d = { driver_id: randomUUID(), name, status: 'AVAILABLE', lat, lng };
+    drivers.set(d.driver_id, d);
+    return { driver_id: d.driver_id, name: d.name, status: d.status };
+  }
+
+  async function setDriverStatus({ driverId, status }) {
+    const d = drivers.get(driverId);
+    if (!d || d.status === 'BUSY') throw notFound(`no settable driver ${driverId} (missing or BUSY)`);
+    d.status = status;
+    return { driver_id: d.driver_id, name: d.name, status: d.status };
+  }
+
+  return { seedDrivers, listDrivers, assignDriver, releaseDriver, updateLocation, getAssignment, addDriver, setDriverStatus, close: async () => {} };
 }

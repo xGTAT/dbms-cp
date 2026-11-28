@@ -5,7 +5,7 @@
  * requires MongoDB to run as a replica set (the compose file runs rs0).
  */
 import { MongoClient } from 'mongodb';
-import { outOfStock } from './errors.js';
+import { outOfStock, notFound } from './errors.js';
 import { priceLine, aggregateStock } from './pricing.js';
 
 export async function connectMongo(uri) {
@@ -147,5 +147,16 @@ export function makeMongoRepo({ client, db }) {
     return { ok:true };
   }
   async function close() { await client.close(); }
-  return { seed, getMenu, getStockLevels, reserveStock, releaseStock, priceOrderLines, consumeStock, close };
+
+  /** Admin stock edit: set absolute on-hand; reserved is never touched here. */
+  async function setStock({ stockId, onHand }) {
+    const r = await stock.findOneAndUpdate(
+      { _id: stockId },
+      { $set: { onHand } },
+      { returnDocument: 'after' },
+    );
+    if (!r) throw notFound(`no stock row ${stockId}`);
+    return r;
+  }
+  return { seed, getMenu, getStockLevels, reserveStock, releaseStock, priceOrderLines, consumeStock, setStock, close };
 }

@@ -35,13 +35,21 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
     if (!user) throw fail(401, 'Please sign in again.');
     return user;
   }
-  function operator(req) {
+  async function operator(req, roles = null) {
     const given = req.headers.authorization?.replace(/^Bearer /,'') || '';
-    if (!env.OPERATOR_TOKEN || Buffer.byteLength(given) !== Buffer.byteLength(env.OPERATOR_TOKEN) || !timingSafeEqual(Buffer.from(given), Buffer.from(env.OPERATOR_TOKEN))) throw fail(401, 'Operator sign-in required.');
+    let ctx = null;
+    if (env.OPERATOR_TOKEN && Buffer.byteLength(given) === Buffer.byteLength(env.OPERATOR_TOKEN) && timingSafeEqual(Buffer.from(given), Buffer.from(env.OPERATOR_TOKEN))) ctx = { name: 'workspace-key', role: 'admin' };
+    else if (given) {
+      const s = await store.get('opsession', digest(given));
+      if (s && s.expires > Date.now()) ctx = { name: s.name, role: s.role };
+    }
+    if (!ctx) throw fail(401, 'Operator sign-in required.');
+    if (roles && !roles.includes(ctx.role)) throw fail(403, 'Your role cannot perform this action.');
+    return ctx;
   }
   async function session(reply,user) {
     const token = randomBytes(32).toString('hex');
-    await store.put('session',digest(token),{ email:user.email, expires:Date.now()+604800000 });
+    await store.put('session',digest(token),{ sid:digest(token), email:user.email, expires:Date.now()+604800000 });
     reply.header('Set-Cookie',`session=${token}; ${cookieOptions}`);
     return { user:publicUser(user) };
   }
@@ -112,6 +120,32 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
     reply.header('Set-Cookie',`session=; ${cookieOptions}; Max-Age=0`);return{ok:true};
   });
   app.get('/api/me',async req=>({user:publicUser(await current(req))}));
+  app.post('/api/auth/forgot',async req=>{
+    const email=String(req.body?.email||'').trim().toLowerCase();
+    const user=/^\S+@\S+\.\S+$/.test(email)?await store.get('user',email):null;
+    if(user){
+      const token=randomBytes(24).toString('hex');
+      await store.put('reset',digest(token),{email:user.email,expires:Date.now()+1800000});
+      // Local build has no mail service: the token is returned directly so the
+      // flow is demo-able. Production wires this to an email and returns nothing.
+      if(!production)return{ok:true,devResetToken:token};
+    }
+    return{ok:true};
+  });
+  app.post('/api/auth/reset',async req=>{
+    const token=String(req.body?.token||''),password=req.body?.password;
+    if(!/^[a-f0-9]{48}$/.test(token)||typeof password!=='string'||password.length<10||password.length>128)throw fail(400,'Reset link is invalid or the password needs 10-128 characters.');
+    const reset=await store.get('reset',digest(token));
+    if(!reset||reset.expires<Date.now())throw fail(400,'This reset link has expired. Request a new one.');
+    const user=await store.get('user',reset.email);
+    if(!user)throw fail(400,'This reset link is no longer valid.');
+    const salt=randomBytes(16).toString('hex');
+    user.salt=salt;user.hash=(await scrypt(password,salt,64)).toString('hex');
+    await store.put('user',user.email,user);
+    await store.remove('reset',digest(token));
+    for(const s of await store.list('session'))if(s.email===user.email&&s.sid)await store.remove('session',s.sid);
+    return{ok:true};
+  });
   app.put('/api/me/address',async req=>{
     const user=await current(req),a=req.body;
     if(typeof a?.line!=='string'||a.line.trim().length<8||a.line.length>300||!/^\+?[\d ()-]{8,20}$/.test(a.phone||'')||!finitePoint(a))throw fail(400,'Enter a complete address, phone number and valid map coordinates.');
@@ -142,24 +176,78 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
   });
   app.get('/api/orders',async req=>{const u=await current(req);const cs=(store.customerOrders?await store.customerOrders(u.id):(await store.list('checkout')).filter(c=>c.customerId===u.id)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,100);return{orders:await Promise.all(cs.map(present))};});
   app.get('/api/orders/:id',async req=>present(await owned(req,req.params.id)));
-  app.get('/api/operator/orders',async req=>{operator(req);const cs=(store.recentOrders?await store.recentOrders():await store.list('checkout')).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,200);return{orders:await Promise.all(cs.map(present))};});
+  app.post('/api/orders/:id/cancel',async req=>{
+    const checkout=await owned(req,req.params.id);
+    const order=await repo.getOrder(checkout.orderId);
+    const f=await store.get('fulfillment',checkout.orderId);
+    if(order.status!=='CONFIRMED'||(f?.stage&&f.stage!=='CONFIRMED'))throw fail(409,'This order can no longer be cancelled.');
+    await saga.cancel(checkout.orderId,{reason:'CUSTOMER_CANCELLED',restock:true});
+    return present(checkout);
+  });
+  app.post('/api/operator/login',async req=>{
+    const name=String(req.body?.name||'').trim().toLowerCase(),pin=req.body?.pin;
+    if(typeof pin!=='string'||pin.length<4||pin.length>12)throw fail(401,'Name or PIN is incorrect.');
+    const op=await store.get('operator',name);
+    const hash=await scrypt(pin,op?.salt||'invalid-operator-salt',64);
+    if(!op||!timingSafeEqual(hash,Buffer.from(op.hash,'hex')))throw fail(401,'Name or PIN is incorrect.');
+    const token=randomBytes(32).toString('hex');
+    await store.put('opsession',digest(token),{name:op.name,role:op.role,expires:Date.now()+43200000});
+    return{token,name:op.name,role:op.role};
+  });
+  app.get('/api/operator/me',async req=>operator(req));
+  app.get('/api/operator/orders',async req=>{await operator(req);const cs=(store.recentOrders?await store.recentOrders():await store.list('checkout')).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,200);return{orders:await Promise.all(cs.map(present))};});
+  // --- Admin view (admin role only): stock, drivers, payments, saga log ---
+  app.get('/api/admin/stock',async req=>{await operator(req,['admin']);return upstream('menu','/stock');});
+  app.post('/api/admin/stock',async req=>{
+    await operator(req,['admin']);const{stockId,onHand}=req.body||{};
+    if(typeof stockId!=='string'||!stockId||!Number.isInteger(onHand)||onHand<0||onHand>100000)throw fail(400,'stockId and an integer onHand 0-100000 are required.');
+    return upstream('menu','/commands/stock-set',{stockId,onHand});
+  });
+  app.get('/api/admin/drivers',async req=>{await operator(req,['admin']);return upstream('dispatch','/drivers');});
+  app.post('/api/admin/drivers',async req=>{
+    await operator(req,['admin']);const{name,lat,lng}=req.body||{};
+    if(typeof name!=='string'||name.trim().length<2||name.length>60||!finitePoint({lat,lng}))throw fail(400,'A driver name and valid coordinates are required.');
+    return upstream('dispatch','/commands/driver-add',{name:name.trim(),lat,lng});
+  });
+  app.post('/api/admin/drivers/:id/status',async req=>{
+    await operator(req,['admin']);const status=req.body?.status;
+    if(!['OFFLINE','AVAILABLE'].includes(status))throw fail(400,'Status must be OFFLINE or AVAILABLE.');
+    return upstream('dispatch','/commands/driver-status',{driverId:req.params.id,status});
+  });
+  app.get('/api/admin/payments',async req=>{await operator(req,['admin']);return{payments:await upstream('payment','/payments')};});
+  app.get('/api/admin/sagas',async req=>{await operator(req,['admin']);return{sagas:await repo.listSagas(200)};});
+  app.get('/api/admin/sagas/:id',async req=>{await operator(req,['admin']);return repo.sagaReport(req.params.id);});
   app.post('/api/operator/orders/:id/advance',async req=>{
-    operator(req);const id=req.params.id,checkout=await store.get('checkout',id);if(!checkout)throw fail(404,'Order not found.');
+    const id=req.params.id,checkout=await store.get('checkout',id);if(!checkout)throw fail(404,'Order not found.');
     const order=await repo.getOrder(id);if(order.status!=='CONFIRMED')throw fail(409,'Only confirmed orders can be fulfilled.');const checkout0=await store.get('checkout',id)||{};
     const old=await store.get('fulfillment',id),stage=old?.stage||'CONFIRMED',next=transitions[stage];
     if(req.body?.stage!==next||!next)throw fail(409,'Order changed. Refresh before continuing.');
+    // Kitchen stages belong to the kitchen role, road stages to the driver role.
+    await operator(req,['PREPARING','READY'].includes(next)?['admin','kitchen']:['admin','driver']);
     // Side effects are idempotent. A crash before compare-and-set can be retried.
     if(next==='PREPARING')await upstream('menu','/commands/consume',{orderId:id});
     if(next==='DELIVERED'){
       if(checkout0.payment==='cod'&&req.body.cashCollected!==true)throw fail(400,'Confirm cash was collected before completing delivery.');
       await upstream('dispatch','/commands/release',{orderId:id});
     }
-    const value={stage:next,events:[...(old?.events||[]),{stage:next,at:new Date().toISOString()}],cashCollected:next==='DELIVERED'&&checkout0.payment==='cod'};
+    const value={stage:next,events:[...(old?.events||[]),{stage:next,at:new Date().toISOString(),by:(await operator(req)).name}],cashCollected:next==='DELIVERED'&&checkout0.payment==='cod'};
     const saved=old?await store.cas('fulfillment',id,old,value):await store.insert('fulfillment',id,value);
     if(!saved)throw fail(409,'Order changed. Refresh before continuing.');return present(checkout);
   });
+  app.post('/api/operator/orders/:id/cancel',async req=>{
+    await operator(req,['admin','kitchen']);
+    const checkout=await store.get('checkout',req.params.id);if(!checkout)throw fail(404,'Order not found.');
+    const order=await repo.getOrder(req.params.id);
+    if(order.status!=='CONFIRMED')throw fail(409,'Only confirmed orders can be cancelled.');
+    const f=await store.get('fulfillment',req.params.id),stage=f?.stage||'CONFIRMED';
+    if(['OUT_FOR_DELIVERY','DELIVERED'].includes(stage))throw fail(409,'This order is already on the road.');
+    // Stock is consumed when the kitchen starts preparing; cancelling after
+    // that refunds and releases the driver but cannot un-cook the food.
+    await saga.cancel(req.params.id,{reason:'KITCHEN_CANCELLED',restock:stage==='CONFIRMED'});
+    return present(checkout);
+  });
   app.post('/api/operator/orders/:id/location',async req=>{
-    operator(req);const checkout=await store.get('checkout',req.params.id);if(!checkout)throw fail(404,'Order not found.');
+    await operator(req,['admin','driver']);const checkout=await store.get('checkout',req.params.id);if(!checkout)throw fail(404,'Order not found.');
     const f=await store.get('fulfillment',req.params.id);if(f?.stage!=='OUT_FOR_DELIVERY')throw fail(409,'Start delivery before sharing location.');
     if(!finitePoint(req.body))throw fail(400,'Valid location required.');
     const a=await upstream('dispatch',`/assignments/${req.params.id}`);await upstream('dispatch','/location',{driverId:a.driver_id,orderId:req.params.id,lat:req.body.lat,lng:req.body.lng});await store.put('location',req.params.id,{lat:req.body.lat,lng:req.body.lng,at:Date.now()});return {ok:true};

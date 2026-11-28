@@ -99,9 +99,37 @@ export function makeOrderPgRepo({ pool }) {
     return { saga, steps };
   }
 
+  /** Recent sagas with their orders, for the admin saga log viewer. */
+  async function listSagas(limit = 200) {
+    const { rows } = await pool.query(
+      `SELECT s.order_id AS "orderId", s.state, s.failure_reason AS "failureReason",
+              s.updated_at AS "updatedAt", o.status AS "orderStatus", o.amount_minor AS "amountMinor"
+       FROM saga_instance s LEFT JOIN orders o ON o.order_id = s.order_id
+       ORDER BY s.updated_at DESC LIMIT $1`, [limit]);
+    return rows;
+  }
+
+  /**
+   * Saga worker lease: a Postgres session-level advisory lock held for the
+   * duration of fn. A restarted or second orchestrator trying the same saga
+   * gets { skipped: true } instead of double-running it.
+   */
+  async function withSagaLock(orderId, fn) {
+    const conn = await pool.connect();
+    try {
+      const { rows } = await conn.query('SELECT pg_try_advisory_lock(hashtext($1)) AS got', [orderId]);
+      if (!rows[0].got) return { skipped: true };
+      return await fn();
+    } finally {
+      await conn.query('SELECT pg_advisory_unlock(hashtext($1))', [orderId]).catch(() => {});
+      conn.release();
+    }
+  }
+
   return {
     createOrder, createCheckout, getOrder, setOrderStatus,
     createSaga, getSaga, setState, logStep, listSteps, listActiveSagas, sagaReport,
+    listSagas, withSagaLock,
     close: () => pool.end(),
   };
 }

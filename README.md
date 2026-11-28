@@ -4,6 +4,36 @@ Single-kitchen delivery platform on four Fastify services and three database eng
 The original DBMS saga project is preserved; the customer interface no longer exposes
 card test tokens, saga logs or localhost service addresses.
 
+## 5-minute evaluator guide (DBMS CP)
+
+The fastest path from zero to every requirement, on any machine with Docker:
+
+```
+docker compose up -d --build          # all services; wait for health
+node --env-file=.env scripts/seed.mjs # menu, stock, drivers, operator accounts
+```
+
+Then, in order:
+
+1. **Place an order** at http://localhost:3000 (register any account, pick items,
+   pay with the demo card). Watch the tracker step through the stages.
+2. **Roles:** open http://localhost:3000/driver.html and sign in as
+   **Asha / PIN 4170 (admin)**, **Rohan / 2256 (kitchen)** or **Vikas / 8873 (driver)**.
+   Each role sees only the actions it may perform (the API enforces it too).
+3. **Admin view:** from the kitchen board as Asha, open *Admin view* for stock,
+   drivers, the payment ledger and the live saga log.
+4. **Cancel + refund:** as the customer, cancel a confirmed order from its tracker
+   page, or as Asha from the board. The saga undoes driver, stock and payment in
+   reverse; the MySQL ledger shows the hold released or refunded.
+5. **Password reset:** *Forgot your password?* on the sign-in page (the local build
+   shows the token inline; production would email it).
+6. **Showcase queries:** `node --env-file=.env scripts/queries.mjs` runs eleven
+   queries across all four databases (guide: `docs/QUERIES.md`).
+7. **ER diagrams + data model:** `docs/ER.md`. **Backup/restore:**
+   `node scripts/backup.mjs` then `node scripts/restore.mjs backups/<dir>`.
+8. **Failure cases:** `docs/DEMO.md` scripts declined payment, out-of-stock and
+   no-driver runs and the saga compensation for each.
+
 ## What's built
 
 - Responsive menu, search/category filters, device-local favorites and persistent cart.

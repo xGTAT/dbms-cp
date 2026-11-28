@@ -46,23 +46,29 @@ export function makePgRepo({ pool }) {
       await conn.query('SELECT pg_advisory_xact_lock(hashtext($1))', [orderId]);
       const existing = await conn.query(`SELECT a.assignment_id, a.status, a.driver_id, d.name FROM assignment a JOIN driver d ON d.driver_id=a.driver_id WHERE a.order_id=$1`, [orderId]);
       if(existing.rows[0]) { await conn.query('COMMIT'); return {...existing.rows[0],replayed:true}; }
-      const { rows } = await conn.query(
-        `WITH pick AS (
-           SELECT driver_id FROM driver
-           WHERE status = 'AVAILABLE'
-             AND ST_DWithin(last_location, ST_MakePoint($1, $2)::geography, $3)
-           ORDER BY last_location <-> ST_MakePoint($1, $2)::geography
-           LIMIT 1
-           FOR UPDATE SKIP LOCKED
-         )
-         UPDATE driver d SET status = 'BUSY'
-         FROM pick WHERE d.driver_id = pick.driver_id
-         RETURNING d.driver_id, d.name,
-                   ST_Y(d.last_location::geometry) AS lat, ST_X(d.last_location::geometry) AS lng`,
-        [pickup.lng, pickup.lat, radiusM],
-      );
-      if (!rows[0]) throw noDriver();
-      const driver = rows[0];
+      // Atomic conditional UPDATE, no FOR UPDATE: a kNN GiST scan combined with
+      // FOR UPDATE can fail with "attempted to lock invisible tuple" under
+      // concurrent sagas. Here concurrent pickers serialize on the row lock; a
+      // loser finds status no longer AVAILABLE, gets zero rows and retries with
+      // a fresh pick.
+      let driver = null;
+      for (let attempt = 0; attempt < 5 && !driver; attempt++) {
+        const { rows } = await conn.query(
+          `UPDATE driver d SET status = 'BUSY'
+            WHERE d.driver_id = (
+              SELECT driver_id FROM driver
+               WHERE status = 'AVAILABLE'
+                 AND ST_DWithin(last_location, ST_MakePoint($1, $2)::geography, $3)
+               ORDER BY last_location <-> ST_MakePoint($1, $2)::geography
+               LIMIT 1
+            ) AND d.status = 'AVAILABLE'
+            RETURNING d.driver_id, d.name,
+                      ST_Y(d.last_location::geometry) AS lat, ST_X(d.last_location::geometry) AS lng`,
+          [pickup.lng, pickup.lat, radiusM],
+        );
+        driver = rows[0] || null;
+      }
+      if (!driver) throw noDriver();
       const ins = await conn.query(
         `INSERT INTO assignment (order_id, driver_id, status) VALUES ($1, $2, 'ASSIGNED')
          ON CONFLICT (order_id) DO NOTHING RETURNING assignment_id, status`,
@@ -120,5 +126,24 @@ export function makePgRepo({ pool }) {
     return rows[0];
   }
 
-  return { seedDrivers, listDrivers, assignDriver, releaseDriver, updateLocation, getAssignment, close: () => pool.end() };
+  /** Admin roster management: add a driver, or toggle OFFLINE/AVAILABLE. */
+  async function addDriver({ name, lat, lng }) {
+    const { rows } = await pool.query(
+      `INSERT INTO driver (name, status, last_location, last_seen_at)
+       VALUES ($1, 'AVAILABLE', ST_MakePoint($2, $3)::geography, now())
+       RETURNING driver_id, name, status`,
+      [name, lng, lat]);
+    return rows[0];
+  }
+
+  async function setDriverStatus({ driverId, status }) {
+    const { rows } = await pool.query(
+      `UPDATE driver SET status = $2 WHERE driver_id = $1 AND status != 'BUSY'
+       RETURNING driver_id, name, status`,
+      [driverId, status]);
+    if (!rows[0]) throw notFound(`no settable driver ${driverId} (missing or BUSY)`);
+    return rows[0];
+  }
+
+  return { seedDrivers, listDrivers, assignDriver, releaseDriver, updateLocation, getAssignment, addDriver, setDriverStatus, close: () => pool.end() };
 }

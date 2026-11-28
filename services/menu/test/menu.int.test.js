@@ -32,7 +32,7 @@ const margherita = (qty, mods = [{ group: 'Crust', optionId: 'thin' }]) => ({
 describe('menu repo (real MongoDB)', () => {
   it('serves the polymorphic menu in one read per item', async () => {
     const menu = await repo.getMenu(RESTAURANT_ID);
-    expect(menu).toHaveLength(4);
+    expect(menu).toHaveLength(11);
     const pizza = menu.find((i) => i._id === 'item_margherita');
     expect(pizza.modifierGroups[1].options[1].portion).toBe('LEFT');
     const drink = menu.find((i) => i._id === 'item_cola');

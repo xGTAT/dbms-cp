@@ -29,3 +29,17 @@ CREATE TABLE IF NOT EXISTS location_history (
   pos         geography(Point, 4326) NOT NULL,
   recorded_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- ---------------------------------------------------------------------------
+-- Coursework object: driver workload view.
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_driver_load AS
+SELECT d.driver_id,
+       d.name,
+       d.status,
+       count(a.assignment_id) FILTER (WHERE a.status = 'ASSIGNED') AS active_assignments,
+       count(a.assignment_id) AS total_assignments,
+       max(a.created_at) AS last_assignment_at
+FROM driver d
+LEFT JOIN assignment a ON a.driver_id = d.driver_id
+GROUP BY d.driver_id, d.name, d.status;

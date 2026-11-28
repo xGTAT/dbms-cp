@@ -41,8 +41,13 @@ export function makeMemoryRepo({ gateway }) {
   const voidAuthorization = ({ orderId }) => transition({ orderId, from: 'AUTHORIZED', to: 'VOIDED', kind: 'VOID', stepKey: 'AUTHORIZE_PAYMENT:UNDO' });
   const refund = ({ orderId }) => transition({ orderId, from: 'CAPTURED', to: 'REFUNDED', kind: 'REFUND', stepKey: 'CAPTURE_PAYMENT:UNDO' });
 
+  async function listPayments(limit = 100) {
+    return [...payments.values()].slice(-limit).reverse()
+      .map((p) => ({ ...p, ledger: ledger.filter((l) => l.payment_id === p.payment_id) }));
+  }
+
   return {
-    getPayment, authorize, capture, voidAuthorization, refund,
+    getPayment, authorize, capture, voidAuthorization, refund, listPayments,
     _dump: { payments, ledger, processed },
     close: async () => {},
   };

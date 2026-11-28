@@ -57,3 +57,9 @@ jobs:
           PGPASSWORD: disposable-pg
           MYSQL_HOST: 127.0.0.1
           MYSQL_PASSWORD: disposable-payment
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker compose build

@@ -3,7 +3,7 @@
  * Used by tests and offline demos; keeps the same guard semantics
  * (never reserve more than onHand - reserved) without a database.
  */
-import { outOfStock } from './errors.js';
+import { outOfStock, notFound } from './errors.js';
 import { priceLine, aggregateStock } from './pricing.js';
 
 export function makeMemoryRepo() {
@@ -76,5 +76,11 @@ export function makeMemoryRepo() {
     }
     return {ok:true};
   }
-  return { seed, getMenu, getStockLevels, reserveStock, releaseStock, priceOrderLines, consumeStock, close: async () => {} };
+  async function setStock({ stockId, onHand }) {
+    const row = stock.get(stockId);
+    if (!row) throw notFound(`no stock row ${stockId}`);
+    row.onHand = onHand;
+    return { ...row };
+  }
+  return { seed, getMenu, getStockLevels, reserveStock, releaseStock, priceOrderLines, consumeStock, setStock, close: async () => {} };
 }

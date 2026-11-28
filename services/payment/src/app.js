@@ -16,6 +16,7 @@ export function buildApp({ repo, devToggles = false, log = null }) {
   });
 
   app.get('/health', async () => ({ ok: true, service: 'payment' }));
+  app.get('/payments', async (req) => repo.listPayments(Math.min(Number(req.query?.limit) || 100, 500)));
   app.get('/payments/:orderId', async (req) => repo.getPayment(req.params.orderId));
 
   app.post('/commands/authorize', async (req) => {

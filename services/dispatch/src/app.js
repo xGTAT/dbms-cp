@@ -38,6 +38,23 @@ export function buildApp({ repo, realtime, devToggles = false, log = null }) {
     return repo.releaseDriver({ orderId });
   });
 
+  app.post('/commands/driver-add', async (req) => {
+    const { name, lat, lng } = req.body || {};
+    if (typeof name !== 'string' || name.trim().length < 2 || name.length > 60
+      || typeof lat !== 'number' || Math.abs(lat) > 90 || typeof lng !== 'number' || Math.abs(lng) > 180) {
+      throw new ApiError(400, 'BAD_REQUEST', 'A driver name and valid lat/lng are required');
+    }
+    return repo.addDriver({ name: name.trim(), lat, lng });
+  });
+
+  app.post('/commands/driver-status', async (req) => {
+    const { driverId, status } = req.body || {};
+    if (!driverId || !['OFFLINE', 'AVAILABLE'].includes(status)) {
+      throw new ApiError(400, 'BAD_REQUEST', 'driverId and status OFFLINE|AVAILABLE are required');
+    }
+    return repo.setDriverStatus({ driverId, status });
+  });
+
   app.post('/location', async (req) => {
     const { driverId, orderId, lat, lng, speed, heading } = req.body || {};
     if (!driverId || typeof lat !== 'number' || typeof lng !== 'number') {

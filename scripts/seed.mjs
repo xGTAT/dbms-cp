@@ -1,17 +1,41 @@
 /** Non-destructive bootstrap for local operators. Run with services healthy. */
+import { randomBytes, scrypt as scryptCb } from 'node:crypto';
+import { promisify } from 'node:util';
 import { connectMongo } from '../services/menu/src/repo.mongo.js';
-import { menuItems, stockLevels } from '../services/menu/src/seed-data.js';
+import { menuItems, stockLevels, drivers } from '../services/menu/src/seed-data.js';
 import { connectPg } from '../services/dispatch/src/repo.pg.js';
+import { connectPlatformStore } from '../services/order/src/platform-store.js';
+const scrypt = promisify(scryptCb);
+
 const menu=await connectMongo(process.env.MONGODB_URI || 'mongodb://localhost:27017/menus?replicaSet=rs0&directConnection=true');
 try {
   if ((await menu.getMenu('rest_42')).length) console.log('Menu already exists; left unchanged.');
-  else { await menu.seed({menuItems,stockLevels}); console.log('Starter menu inserted. Replace with your real catalog before launch.'); }
+  else { await menu.seed({menuItems,stockLevels}); console.log(`Catalog inserted: ${menuItems.length} items, ${stockLevels.length} stock rows.`); }
 } finally { await menu.close(); }
+
 const dispatch=await connectPg(process.env);
 try {
  if ((await dispatch.listDrivers()).length) console.log('Drivers already exist; left unchanged.');
- else if (process.env.SEED_EXAMPLE_DRIVERS==='1') {
-  await dispatch.seedDrivers([{name:'Example delivery partner',lat:18.4640,lng:73.8685}]);
-  console.log('Example driver inserted for local testing only.');
- } else console.log('No drivers inserted. Set up real drivers through your private database.');
+ else {
+  await dispatch.seedDrivers(drivers);
+  console.log(`Delivery partners inserted: ${drivers.map(d=>d.name).join(', ')}.`);
+ }
 } finally { await dispatch.close(); }
+
+// Kitchen workspace accounts (roles: admin / kitchen / driver). The PINs are
+// local-demo defaults - change them through the database before any launch.
+const store=await connectPlatformStore(process.env);
+try {
+  const operators=[
+    { key:'asha',  name:'Asha',  role:'admin',   pin:process.env.SEED_ADMIN_PIN   || '4170' },
+    { key:'rohan', name:'Rohan', role:'kitchen', pin:process.env.SEED_KITCHEN_PIN || '2256' },
+    { key:'vikas', name:'Vikas', role:'driver',  pin:process.env.SEED_DRIVER_PIN  || '8873' },
+  ];
+  for (const op of operators) {
+    if (await store.get('operator',op.key)) { console.log(`Operator ${op.name} exists; left unchanged.`); continue; }
+    const salt=randomBytes(16).toString('hex');
+    const hash=(await scrypt(op.pin,salt,64)).toString('hex');
+    await store.insert('operator',op.key,{id:op.key,name:op.name,role:op.role,salt,hash,createdAt:new Date().toISOString()});
+    console.log(`Operator inserted: ${op.name} (${op.role}).`);
+  }
+} finally { await store.close(); }

@@ -37,10 +37,20 @@ export function makeOrderMemoryRepo() {
   async function sagaReport(orderId) {
     return { saga: await getSaga(orderId), steps: await listSteps(orderId) };
   }
+  async function listSagas(limit = 200) {
+    return [...sagas.entries()].slice(0, limit).map(([orderId, s]) => ({
+      orderId, state: s.state, failureReason: s.failureReason,
+      orderStatus: orders.get(orderId)?.status ?? null,
+      amountMinor: orders.get(orderId)?.amount_minor ?? null,
+    }));
+  }
+  // Single-process test repo: the lease is a no-op pass-through.
+  async function withSagaLock(_orderId, fn) { return fn(); }
 
   return {
     createOrder, getOrder, setOrderStatus,
     createSaga, getSaga, setState, logStep, listSteps, listActiveSagas, sagaReport,
+    listSagas, withSagaLock,
     _outbox: outbox,
     close: async () => {},
   };

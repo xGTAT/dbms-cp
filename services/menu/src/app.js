@@ -49,6 +49,14 @@ export function buildApp({ repo, devToggles = false, log = null }) {
     return repo.releaseStock({ orderId });
   });
 
+  app.post('/commands/stock-set', async (req) => {
+    const { stockId, onHand } = req.body || {};
+    if (typeof stockId !== 'string' || !stockId || !Number.isInteger(onHand) || onHand < 0 || onHand > 100000) {
+      return reply400(req, 'stockId and an integer onHand 0-100000 are required');
+    }
+    return repo.setStock({ stockId, onHand });
+  });
+
   if (devToggles) {
     app.post('/debug/toggles', async (req) => {
       Object.assign(toggles, req.body || {});
