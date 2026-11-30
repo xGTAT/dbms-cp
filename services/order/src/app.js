@@ -8,7 +8,7 @@ import { registerPlatform } from './platform.js';
 import { ApiError } from './errors.js';
 
 export function buildApp({ repo, saga, captureBeforeAssign = false, platform = null, log = null }) {
-  const app = Fastify({ logger: false, bodyLimit: 65536, trustProxy: platform?.env?.TRUST_PROXY === '1' });
+  const app = Fastify({ logger: false, bodyLimit: 600000, trustProxy: platform?.env?.TRUST_PROXY === '1' });
   if (!platform) app.register(cors, { origin: false });
   if (platform) registerPlatform(app, { ...platform, repo, saga });
   const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../web');

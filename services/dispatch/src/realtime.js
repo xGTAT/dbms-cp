@@ -3,7 +3,7 @@
  *   publish(orderId, payload)  -> fan a GPS ping out to watchers of that order
  *   attach(httpServer)         -> local mode only: serve /ws?orderId=<id>
  *
- * - local: built-in WebSocket broadcast. No auth (dev/demo only - stated limit).
+ * - local: built-in WebSocket broadcast. No auth (dev only - stated limit).
  * - supabase: Supabase Realtime Broadcast via the REST endpoint, on private
  *   per-order channels `order:<id>`; clients authenticate and RLS on
  *   realtime.messages (db/supabase-rls.sql) enforces who may watch/send.

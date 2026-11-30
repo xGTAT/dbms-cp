@@ -26,8 +26,11 @@ export function makeMongoRepo({ client, db }) {
   const stock = db.collection('stock');
   const reservations = db.collection('reservations');
   const processed = db.collection('processed_commands');
+  const restaurants = db.collection('restaurants');
 
-  async function seed({ menuItems, stockLevels }) {
+  async function seed({ menuItems, stockLevels, restaurants: rs }) {
+    await restaurants.deleteMany({});
+    if (rs?.length) await restaurants.insertMany(rs);
     await items.deleteMany({});
     await stock.deleteMany({});
     await reservations.deleteMany({});
@@ -158,5 +161,11 @@ export function makeMongoRepo({ client, db }) {
     if (!r) throw notFound(`no stock row ${stockId}`);
     return r;
   }
-  return { seed, getMenu, getStockLevels, reserveStock, releaseStock, priceOrderLines, consumeStock, setStock, close };
+  async function listRestaurants() { return restaurants.find({ status: { $ne: 'hidden' } }).toArray(); }
+  async function getRestaurant(id) { return restaurants.findOne({ _id: id }); }
+  async function putRestaurant(r) { await restaurants.replaceOne({ _id: r._id }, r, { upsert: true }); return r; }
+  async function putItem(i) { await items.replaceOne({ _id: i._id }, i, { upsert: true }); return i; }
+  async function getItem(id) { return items.findOne({ _id: id }); }
+  async function removeItem(id) { await items.deleteOne({ _id: id }); return { ok: true }; }
+  return { listRestaurants, getRestaurant, putRestaurant, putItem, getItem, removeItem, seed, getMenu, getStockLevels, reserveStock, releaseStock, priceOrderLines, consumeStock, setStock, close };
 }

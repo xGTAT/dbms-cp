@@ -6,7 +6,7 @@ import { createOrderSaga } from '../src/orchestrator.js';
 import { createClients } from '../src/client.js';
 import { buildApp as buildMenu } from '../../menu/src/app.js';
 import { makeMemoryRepo as menuRepo } from '../../menu/src/repo.memory.js';
-import { menuItems,stockLevels } from '../../menu/src/seed-data.js';
+import { menuItems,stockLevels,restaurants } from '../../menu/src/seed-data.js';
 import { buildApp as buildDispatch } from '../../dispatch/src/app.js';
 import { makeMemoryRepo as dispatchRepo } from '../../dispatch/src/repo.memory.js';
 import { createRealtime } from '../../dispatch/src/realtime.js';
@@ -17,7 +17,7 @@ const address={line:'42 Integration Test Street, Pune',phone:'9876543210',lat:18
 const items=[{itemId:'item_margherita',qty:1,modifiers:[{group:'Crust',optionId:'thin'}]}];
 const open=[];
 async function stack(chargeLimitMinor){
- const mr=menuRepo();await mr.seed({menuItems,stockLevels});const menu=buildMenu({repo:mr});await menu.listen({host:'127.0.0.1',port:0});
+ const mr=menuRepo();await mr.seed({menuItems,stockLevels,restaurants});const menu=buildMenu({repo:mr});await menu.listen({host:'127.0.0.1',port:0});
  const dr=dispatchRepo();await dr.seedDrivers([{name:'Test partner',lat:18.464,lng:73.8685}]);const dispatch=buildDispatch({repo:dr,realtime:createRealtime()});await dispatch.listen({host:'127.0.0.1',port:0});
  const pr=paymentRepo({gateway:createMockGateway({chargeLimitMinor})});const payment=buildPayment({repo:pr});await payment.listen({host:'127.0.0.1',port:0});
  const url=a=>`http://127.0.0.1:${a.server.address().port}`;
@@ -44,7 +44,7 @@ describe('mock payment (transactional ledger, no real card data)',()=>{
   expect(o.payment.ledger.map(l=>l.kind)).toEqual(['AUTH','CAPTURE']);expect(o.payment.ledger[0].amountMinor).toBe(o.totalMinor);
   const raw=JSON.stringify(o);expect(raw).not.toContain('tok_mock');
  });
- it('rolls back everything when the demo gateway declines',async()=>{
+ it('rolls back everything when the test gateway declines',async()=>{
   const s=await stack(100);const id=await place(s,'mock-pay-decline-12345');
   const o=(await s.send('GET',`/api/orders/${id}`,null,{cookie:s.cookie})).json();
   expect(o.status).toBe('CANCELLED');expect(o.failureReason).toBe('LIMIT_EXCEEDED');expect(o.payment.status).toBe('NOT_CHARGED');expect(o.driver).toBeNull();

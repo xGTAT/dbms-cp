@@ -6,7 +6,7 @@ import { createOrderSaga } from '../src/orchestrator.js';
 import { createClients } from '../src/client.js';
 import { buildApp as buildMenu } from '../../menu/src/app.js';
 import { makeMemoryRepo as menuRepo } from '../../menu/src/repo.memory.js';
-import { menuItems,stockLevels } from '../../menu/src/seed-data.js';
+import { menuItems,stockLevels,restaurants } from '../../menu/src/seed-data.js';
 import { buildApp as buildDispatch } from '../../dispatch/src/app.js';
 import { makeMemoryRepo as dispatchRepo } from '../../dispatch/src/repo.memory.js';
 import { createRealtime } from '../../dispatch/src/realtime.js';
@@ -16,7 +16,7 @@ const items=[{itemId:'item_margherita',qty:1,modifiers:[{group:'Crust',optionId:
 const operator={authorization:'Bearer testing-operator-token'};
 const send=(method,url,payload,headers={})=>app.inject({method,url,payload,headers:{'content-type':'application/json',...headers}});
 beforeAll(async()=>{
- mr=menuRepo();await mr.seed({menuItems,stockLevels});menu=buildMenu({repo:mr});await menu.listen({host:'127.0.0.1',port:0});
+ mr=menuRepo();await mr.seed({menuItems,stockLevels,restaurants});menu=buildMenu({repo:mr});await menu.listen({host:'127.0.0.1',port:0});
  const dr=dispatchRepo();await dr.seedDrivers([{name:'Test partner',lat:18.464,lng:73.8685}]);dispatch=buildDispatch({repo:dr,realtime:createRealtime()});await dispatch.listen({host:'127.0.0.1',port:0});
  const env={MENU_URL:`http://127.0.0.1:${menu.server.address().port}`,DISPATCH_URL:`http://127.0.0.1:${dispatch.server.address().port}`,OPERATOR_TOKEN:'testing-operator-token'};
  store=memoryPlatformStore();repo=makeOrderMemoryRepo();const clients=createClients({menuUrl:env.MENU_URL,dispatchUrl:env.DISPATCH_URL,paymentUrl:'http://127.0.0.1:1'});
@@ -92,7 +92,7 @@ describe('service and account safety contracts',()=>{
    expect((await send('GET','/api/operator/orders',null,{authorization:'Bearer '+'é'.repeat(22)})).statusCode).toBe(401);
  });
  it('rejects huge bodies and non-JSON mutations',async()=>{
-   expect((await send('POST','/api/auth/login',{email:'a'.repeat(70000),password:'not-an-account'})).statusCode).toBe(413);
+   expect((await send('POST','/api/auth/login',{email:'a'.repeat(700000),password:'not-an-account'})).statusCode).toBe(413);
    const r=await app.inject({method:'POST',url:'/api/auth/login',headers:{'content-type':'text/plain'},payload:'text'});expect(r.statusCode).toBe(415);
  });
  it('expired sessions cannot be used',async()=>{

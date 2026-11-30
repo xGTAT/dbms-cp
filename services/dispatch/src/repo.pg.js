@@ -39,7 +39,7 @@ export function makePgRepo({ pool }) {
     return rows;
   }
 
-  async function assignDriver({ orderId, pickup, radiusM = 5000 }) {
+  async function assignDriver({ orderId, pickup, radiusM = Number(process.env.DISPATCH_RADIUS_M || 30000) }) {
     const conn = await pool.connect();
     try {
       await conn.query('BEGIN');

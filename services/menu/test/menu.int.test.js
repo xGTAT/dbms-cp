@@ -94,7 +94,7 @@ describe('menu repo (real MongoDB)', () => {
     expect(levels.find((s) => s._id.endsWith('pizza_base')).reserved).toBe(0);
   });
 
-  it('50 concurrent orders for 10 units never oversell (case: demo)', async () => {
+  it('50 concurrent orders for 10 units never oversell (oversell guard)', async () => {
     // cheese: onHand 10. Each order takes 1 cheese via xcheese topping.
     const orders = Array.from({ length: 50 }, (_, i) => `conc_${i}`);
     const results = await Promise.allSettled(orders.map((orderId) =>

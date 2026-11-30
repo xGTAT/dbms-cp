@@ -1,10 +1,11 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f6f5f0"><title>Gather Kitchen</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f3f6f4"><title>gather</title><link rel="preload" href="/assets/fonts/geist.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script></head>
 <body><a class="skip" href="#main">Skip to content</a>
-<header><a class="brand" href="#menu"><span class="brand-mark" aria-hidden="true">g.</span><span>gather<span class="brand-sub">KITCHEN & DELIVERY</span></span></a><nav aria-label="Main navigation"><a href="#menu" data-page="menu">Menu</a><a href="#orders" data-page="orders">Your orders</a><a href="#account" data-page="account">Account</a></nav><button id="cart-button" class="dark">Your bag <span id="cart-count">0</span></button></header>
-<main id="main" tabindex="-1"></main>
-<footer><a class="brand small" href="#menu">gather.</a><span>Good food. At your door.</span><a href="/driver.html">Kitchen workspace</a></footer>
-<dialog id="modal"><button class="close icon-button" aria-label="Close dialog">×</button><div id="modal-body"></div></dialog>
+<header class="top" id="top"><div class="nav"><a class="logo" href="#home" aria-label="gather home"><span class="mk" aria-hidden="true">g.</span><span class="wm">gather<small>KITCHEN &amp; DELIVERY</small></span></a><nav class="tabs" id="tabs" aria-label="Main navigation"></nav><span style="flex:1"></span><button id="cart-button" class="bagb" aria-label="Open cart"></button></div></header>
+<main id="main" tabindex="-1" class="wrap"></main>
+<footer class="ft"><a class="logo" href="#home" style="font-size:20px"><span class="mk" aria-hidden="true" style="width:34px;height:34px;font-size:25px">g.</span><span class="wm">gather</span></a><a href="/driver.html">Staff</a></footer>
+<nav class="tabbar" id="tabbar" aria-label="Main navigation"></nav>
+<dialog id="modal"><button class="x" aria-label="Close" id="modal-x"></button><div id="modal-body"></div></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 </body></html>

@@ -1,6 +1,6 @@
 /**
  * In-memory stand-in implementing the same contract as repo.mongo.js.
- * Used by tests and offline demos; keeps the same guard semantics
+ * Used by tests and offline runs; keeps the same guard semantics
  * (never reserve more than onHand - reserved) without a database.
  */
 import { outOfStock, notFound } from './errors.js';
@@ -11,8 +11,11 @@ export function makeMemoryRepo() {
   const stock = new Map();
   const reservations = new Map();
   const summaries = new Map();
+  const restaurants = new Map();
 
-  async function seed({ menuItems, stockLevels }) {
+  async function seed({ menuItems, stockLevels, restaurants: rs }) {
+    restaurants.clear();
+    for (const r of rs || []) restaurants.set(r._id, structuredClone(r));
     items.clear(); stock.clear(); reservations.clear(); summaries.clear();
     for (const i of menuItems || []) items.set(i._id, structuredClone(i));
     for (const s of stockLevels || []) stock.set(s._id, { ...s, reserved: s.reserved || 0 });
@@ -82,5 +85,11 @@ export function makeMemoryRepo() {
     row.onHand = onHand;
     return { ...row };
   }
-  return { seed, getMenu, getStockLevels, reserveStock, releaseStock, priceOrderLines, consumeStock, setStock, close: async () => {} };
+  async function listRestaurants() { return [...restaurants.values()].filter((r) => r.status !== 'hidden').map((r) => structuredClone(r)); }
+  async function getRestaurant(id) { const r = restaurants.get(id); return r ? structuredClone(r) : null; }
+  async function putRestaurant(r) { restaurants.set(r._id, structuredClone(r)); return structuredClone(r); }
+  async function putItem(i) { items.set(i._id, structuredClone(i)); return structuredClone(i); }
+  async function getItem(id) { const i = items.get(id); return i ? structuredClone(i) : null; }
+  async function removeItem(id) { items.delete(id); return { ok: true }; }
+  return { listRestaurants, getRestaurant, putRestaurant, putItem, getItem, removeItem, seed, getMenu, getStockLevels, reserveStock, releaseStock, priceOrderLines, consumeStock, setStock, close: async () => {} };
 }

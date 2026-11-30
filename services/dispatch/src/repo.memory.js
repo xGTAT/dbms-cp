@@ -26,7 +26,7 @@ export function makeMemoryRepo() {
 
   async function listDrivers() { return [...drivers.values()]; }
 
-  async function assignDriver({ orderId, pickup, radiusM = 5000 }) {
+  async function assignDriver({ orderId, pickup, radiusM = Number(process.env.DISPATCH_RADIUS_M || 30000) }) {
     const existing = assignments.get(orderId);
     if (existing) return { ...existing, replayed: true };
     const candidates = [...drivers.values()]

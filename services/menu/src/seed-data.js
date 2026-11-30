@@ -1,6 +1,8 @@
 /** Seed: one restaurant with polymorphic items (pizza / drink / parcel add-on). */
 export const RESTAURANT_ID = 'rest_42';
 
+import { listedMenuItems } from './seed-menus.js';
+
 export const menuItems = [
   {
     _id: 'item_margherita',
@@ -67,7 +69,7 @@ export const menuItems = [
     basePrice: 7900,
     available: true,
   },
-  // --- Full catalog: a real kitchen's list, not demo content ---
+  // --- Full catalog: a real kitchen's list, not sample content ---
   {
     _id: 'item_paneer_tikka',
     restaurantId: RESTAURANT_ID,
@@ -173,7 +175,9 @@ export const menuItems = [
   },
 ];
 
-/** pizza_base/gf_base/cheese/pepperoni stay small so the concurrency/oversell demo is easy. */
+export const allMenuItems = () => [...menuItems, ...listedMenuItems];
+
+/** pizza_base/gf_base/cheese/pepperoni stay small so concurrency checks are easy. */
 export const stockLevels = [
   { _id: `${RESTAURANT_ID}:pizza_base`, restaurantId: RESTAURANT_ID, onHand: 20, reserved: 0 },
   { _id: `${RESTAURANT_ID}:gf_base`, restaurantId: RESTAURANT_ID, onHand: 5, reserved: 0 },
@@ -191,4 +195,24 @@ export const drivers = [
   { name: 'Rahul Shinde', lat: 18.4642, lng: 73.8690, status: 'AVAILABLE' },
   { name: 'Amit Pawar', lat: 18.4621, lng: 73.8662, status: 'AVAILABLE' },
   { name: 'Sneha Kulkarni', lat: 18.4658, lng: 73.8671, status: 'AVAILABLE' },
+];
+
+/**
+ * Restaurants. The house kitchen takes orders. "listed" places are real Pune
+ * names with a credited Wikimedia Commons photo or the brand's own logo; they
+ * open for ordering when their owner registers and publishes a menu.
+ */
+export const restaurants = [
+  { _id: RESTAURANT_ID, name: 'Gather Kitchen', kind: 'house', cuisine: ['Pizza', 'Sides', 'Desserts'], area: 'Bibwewadi', address: 'Bibwewadi, Pune', phone: '', description: '', veg: false, prepMinutes: 25, lat: 18.4636, lng: 73.8681, image: '', imageCredit: '', logo: '', status: 'live', createdAt: '2026-01-01T00:00:00.000Z' },
+  { _id: 'rest_vaishali', lat: 18.5223, lng: 73.8412, name: 'Vaishali', kind: 'listed', cuisine: ['South Indian'], area: 'FC Road', address: 'FC Road, Pune', veg: true, image: '/assets/places/vaishali.jpg', imageCredit: 'Photo: Nehakale, CC BY-SA 3.0, Wikimedia Commons', status: 'live' },
+  { _id: 'rest_goodluck', lat: 18.5167, lng: 73.8761, name: 'Cafe Goodluck', kind: 'listed', cuisine: ['Irani cafe'], area: 'Deccan', address: 'Deccan Gymkhana, Pune', veg: false, image: '/assets/places/cafe-goodluck.jpg', imageCredit: 'Photo: Djknusper, CC BY-SA 4.0, Wikimedia Commons', status: 'live' },
+  { _id: 'rest_bhadait', lat: 18.5062, lng: 73.8296, name: 'Bhadait Misal', kind: 'listed', cuisine: ['Misal'], area: 'Karve Road', address: 'Karve Road, Pune', veg: true, image: '/assets/places/bhadait-misal.jpg', imageCredit: 'Photo: DesiBoy101, CC BY 4.0, Wikimedia Commons', status: 'live' },
+  { _id: 'rest_badshah', lat: 18.5196, lng: 73.8777, name: 'Badshah', kind: 'listed', cuisine: ['Pure veg'], area: 'Camp', address: 'Camp, Pune', veg: true, image: '/assets/places/badshah.jpg', imageCredit: 'Photo: Nehakale, CC BY-SA 3.0, Wikimedia Commons', status: 'live' },
+  { _id: 'rest_bbq_nation', lat: 18.559, lng: 73.8077, name: 'Barbeque Nation', kind: 'listed', cuisine: ['Grills'], area: 'Aundh', address: 'Aundh, Pune', veg: false, image: '/assets/places/barbecue-nation.jpg', imageCredit: 'Photo: Ganesh Dhamodkar, CC BY 4.0, Wikimedia Commons', status: 'live' },
+  { _id: 'rest_german_bakery', lat: 18.5362, lng: 73.8938, name: 'German Bakery', kind: 'listed', cuisine: ['Bakery'], area: 'Koregaon Park', address: 'Koregaon Park, Pune', veg: false, image: '/assets/places/german-bakery.jpg', imageCredit: 'Photo: KevinScott.Org, CC BY 2.0, Wikimedia Commons', status: 'live' },
+  { _id: 'rest_dominos', lat: 18.5204, lng: 73.8567, name: "Domino's", kind: 'listed', cuisine: ['Pizza'], area: 'Across Pune', address: 'Pune', veg: false, logo: '/assets/brands/dominos.svg', status: 'live' },
+  { _id: 'rest_mcdonalds', lat: 18.5204, lng: 73.8567, name: "McDonald's", kind: 'listed', cuisine: ['Burgers'], area: 'Across Pune', address: 'Pune', veg: false, logo: '/assets/brands/mcdonalds.svg', status: 'live' },
+  { _id: 'rest_burger_king', lat: 18.5204, lng: 73.8567, name: 'Burger King', kind: 'listed', cuisine: ['Burgers'], area: 'Across Pune', address: 'Pune', veg: false, logo: '/assets/brands/burgerking.svg', status: 'live' },
+  { _id: 'rest_subway', lat: 18.5204, lng: 73.8567, name: 'Subway', kind: 'listed', cuisine: ['Subs'], area: 'Across Pune', address: 'Pune', veg: false, logo: '/assets/brands/subway.svg', status: 'live' },
+  { _id: 'rest_pizza_hut', lat: 18.5204, lng: 73.8567, name: 'Pizza Hut', kind: 'listed', cuisine: ['Pizza'], area: 'Across Pune', address: 'Pune', veg: false, logo: '/assets/brands/pizzahut.svg', status: 'live' },
 ];

@@ -1,76 +1,448 @@
-const $ = s => document.querySelector(s);
-const main=$('#main'),modal=$('#modal'),modalBody=$('#modal-body');
-const icons={search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',bag:'<path d="M5 7h14l1 14H4L5 7Z"/><path d="M8 8V6a4 4 0 0 1 8 0v2"/>',pin:'<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',arrow:'<path d="M5 12h14m-5-5 5 5-5 5"/>',check:'<path d="m5 12 4 4L19 6"/>',card:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/>',cash:'<rect x="3" y="7" width="18" height="11" rx="2"/><circle cx="12" cy="12.5" r="2.5"/>'};
-const icon=(name)=>`<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name]||icons.bag}</svg>`;
-const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n/100);
-const date=s=>new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}).format(new Date(s));
-const read=(k,fallback)=>{try{return JSON.parse(localStorage.getItem(k))??fallback;}catch{return fallback;}};
-let cart=read('gather-cart',[]),favorites=read('gather-favorites',[]),menu=[],config={},user=null,poller=null,checkoutKey=null;
-cart=Array.isArray(cart)?cart.filter(l=>typeof l?.itemId==='string' && Number.isInteger(l.qty) && l.qty>0 && l.qty<=20 && Number.isFinite(l.unitMinor) && Array.isArray(l.modifiers)).map(l=>({...l,image:'/assets/'+(l.itemId.includes('farmhouse')?'farmhouse':l.itemId.includes('cola')?'cola':l.itemId.includes('parcel')?'parcel':'margherita')+'.svg'})):[];
-favorites=Array.isArray(favorites)?favorites.filter(v=>typeof v==='string'):[];
-const image=i=>`/assets/${i.type==='drink'?'cola':i.type==='parcel_service'?'parcel':i._id.includes('farmhouse')?'farmhouse':'margherita'}.svg`;
-const descriptions={item_paneer_tikka:'Smoky paneer, charred peppers & mint.',item_chicken_supreme:'Loaded chicken, onions & a golden crust.',item_garlic_bread:'Buttery, garlicky & straight from the oven.',item_masala_fries:'Crisp fries tossed in chaat masala.',item_choco_lava:'Warm cake with a molten chocolate heart.'};
-const description=i=>descriptions[i._id]||(i.type==='drink'?'Chilled, crisp & ready to pour.':i.type==='parcel_service'?'Door-to-door. Up to 5 kg.':i._id.includes('farmhouse')?'Vegetables, cheese & a golden crust.':'Tomato, melted cheese & basil.');
-const category=i=>i.type==='pizza'?'Pizza':i.type==='drink'?'Drinks':i.type==='side'?'Sides':i.type==='dessert'?'Desserts':'Parcels';
-const labels={PENDING:'Confirming your order',CONFIRMED:'Order confirmed',PREPARING:'In the kitchen',READY:'Ready for pickup',OUT_FOR_DELIVERY:'On the way',DELIVERED:'Delivered',CANCELLED:'Order cancelled'};
-function persist(){localStorage.setItem('gather-cart',JSON.stringify(cart));$('#cart-count').textContent=cart.reduce((n,l)=>n+l.qty,0);}
-function toast(text){$('#toast').textContent=text;$('#toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('show'),3000);}
-async function api(path,options={}){const r=await fetch(`/api${path}`,{...options,headers:{'Content-Type':'application/json',...options.headers},body:options.body?JSON.stringify(options.body):undefined});const d=await r.json();if(!r.ok)throw new Error(d.message||'Could not complete this action. Please try again.');return d;}
-function loading(){main.innerHTML='<div class="loading-grid" aria-label="Loading"><div class="skeleton"></div><div class="skeleton"></div></div>';}
-function openModal(html){modalBody.innerHTML=html;modal.showModal();}
-modal.querySelector('.close').addEventListener('click',()=>modal.close());
-modal.addEventListener('click',ev=>{if(ev.target===modal){const r=modal.getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)modal.close();}});
-$('#cart-button').addEventListener('click',()=>{location.hash='cart';});
-window.addEventListener('hashchange',route);
-window.addEventListener('storage',ev=>{if(ev.key==='gather-cart'){cart=read('gather-cart',[]);persist();}if(ev.key==='gather-logout'){user=null;route();}});
-function header(title,sub=''){return`<div class="page-heading"><div>${sub?`<p class="eyebrow">${e(sub)}</p>`:''}<h1>${e(title)}</h1></div></div>`;}
-function empty(title,text,link='#menu',cta='Browse the menu'){return`<div class="empty">${icon('bag')}<h2>${e(title)}</h2><p>${e(text)}</p><a class="primary" href="${link}">${e(cta)} ${icon('arrow')}</a></div>`;}
-function renderMenu(){
- const params=new URLSearchParams(location.hash.split('?')[1]||''),q=params.get('q')||'',filter=params.get('category')||'All';
- main.innerHTML=`<section class="hero"><div class="hero-copy"><span class="eyebrow">Your everyday kitchen</span><h1>Make room<br>for good food.</h1><p>A little comfort, made your way.<br>Choose your favorites. We'll take it from here.</p><a class="primary" href="#menu-list">Explore the menu ${icon('arrow')}</a></div><div class="hero-photo"><img src="/assets/margherita.svg" width="800" height="600" alt="Illustrated margherita pizza" fetchpriority="high"><div class="hero-stamp" aria-hidden="true">Something<br>good is<br>cooking.</div></div></section><section id="menu-list"><div class="toolbar"><div class="section-title"><h2>What sounds good?</h2><span class="count">${menu.length} choices</span></div><label class="search">${icon('search')}<input id="search" type="search" name="search" autocomplete="off" aria-label="Search menu" placeholder="Search the menu…" value="${e(q)}"></label></div><div class="filters" role="group" aria-label="Menu categories">${['All','Pizza','Sides','Desserts','Drinks','Parcels','Saved'].map(f=>`<button class="chip ${f===filter?'active':''}" data-filter="${f}" aria-pressed="${f===filter}">${f}</button>`).join('')}</div><div id="menu-items" class="menu-grid"></div><p class="section-note">Pay on delivery · Prices include the listed items only · Illustrations shown</p></section>`;
- function results(){const query=$('#search').value.toLowerCase().trim();const items=menu.filter(i=>(filter==='All'||category(i)===filter||(filter==='Saved'&&favorites.includes(i._id)))&&`${i.name} ${category(i)}`.toLowerCase().includes(query));$('#menu-items').innerHTML=items.length?items.map(i=>`<article class="food-card"><div class="food-media"><img src="${image(i)}" width="800" height="600" alt="Illustrated ${e(i.name)}" loading="lazy"><button class="favorite ${favorites.includes(i._id)?'saved':''}" data-favorite="${e(i._id)}" aria-label="${favorites.includes(i._id)?'Unsave':'Save'} ${e(i.name)}" aria-pressed="${favorites.includes(i._id)}">${favorites.includes(i._id)?'♥':'♡'}</button></div><div class="food-info"><span class="eyebrow">${category(i)}</span><h3>${e(i.name)}</h3><p>${e(description(i))}</p><div class="food-price"><span class="money">${i.sizes?'From ':''}${money(i.basePrice??i.sizes?.[0]?.price??0)}</span><button class="primary" data-add="${e(i._id)}" ${i.available===false?'disabled':''}>${i.available===false?'Unavailable':'Add +'}</button></div></div></article>`).join(''):empty('Nothing here yet',filter==='Saved'?'Tap a heart to keep a favorite here.':'Try another search or category.');
- $('#menu-items').querySelectorAll('[data-add]').forEach(b=>b.addEventListener('click',()=>customize(menu.find(i=>i._id===b.dataset.add))));
- $('#menu-items').querySelectorAll('[data-favorite]').forEach(b=>b.addEventListener('click',()=>{const id=b.dataset.favorite;favorites=favorites.includes(id)?favorites.filter(v=>v!==id):[...favorites,id];localStorage.setItem('gather-favorites',JSON.stringify(favorites));results();}));}
- $('#search').addEventListener('input',()=>{params.set('q',$('#search').value);history.replaceState(null,'',`#menu?${params}`);results();});
- main.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{params.set('category',b.dataset.filter);location.hash=`menu?${params}`;}));results();
- main.querySelector('.hero a').addEventListener('click',ev=>{ev.preventDefault();$('#menu-list').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});});
+/* global google */
+import { $, $$, h, money, when, read, icon, vegMark, api, toast, reveal, readImage } from './lib.js';
+
+const main = $('#main'), modal = $('#modal'), modalBody = $('#modal-body');
+const state = {
+  config: {}, user: null, restaurants: [],
+  cart: read('gather-cart', []), checkoutKey: null,
+  filter: { cat: 'All', veg: false, open: false, q: '' },
+  rest: null, poller: null, dash: { tab: 'orders' },
+};
+state.cart = Array.isArray(state.cart) ? state.cart.filter((l) => l && typeof l.itemId === 'string' && typeof l.restaurantId === 'string' && Number.isInteger(l.qty) && l.qty > 0 && l.qty <= 20 && Number.isFinite(l.unitMinor) && Array.isArray(l.modifiers)) : [];
+
+const CATS = [['grid', 'All', ''], ['cup', 'Cafe', 'cafe'], ['spice', 'Misal', 'misal'], ['pizza', 'Pizza', 'pizza'], ['burger', 'Burgers', 'burger'], ['bread', 'Bakery', 'bakery'], ['grill', 'Grills', 'grill']];
+const cuisineIcon = (r) => { const c = (r.cuisine || []).join(' ').toLowerCase(); return c.includes('pizza') ? 'pizza' : c.includes('burger') ? 'burger' : c.includes('cafe') ? 'cup' : c.includes('bak') ? 'bread' : c.includes('grill') ? 'grill' : c.includes('misal') ? 'spice' : c.includes('south') ? 'bowl' : r.veg ? 'leaf' : 'store'; };
+const typeLabel = { pizza: 'Pizza', drink: 'Drinks', side: 'Sides', dessert: 'Desserts', parcel_service: 'Parcels' };
+const itemCat = (i) => i.category || typeLabel[i.type] || 'Menu';
+const orderable = (r) => (r.itemCount || 0) > 0;
+const stageLabel = { PENDING: 'Confirming', CONFIRMED: 'Confirmed', PREPARING: 'Cooking', READY: 'Ready', OUT_FOR_DELIVERY: 'On the way', DELIVERED: 'Delivered', CANCELLED: 'Cancelled' };
+const STAGES = [['CONFIRMED', 'check'], ['PREPARING', 'pan'], ['READY', 'box'], ['OUT_FOR_DELIVERY', 'bike'], ['DELIVERED', 'home']];
+
+/* ---------- cart ---------- */
+const cartCount = () => state.cart.reduce((n, l) => n + l.qty, 0);
+const cartTotal = () => state.cart.reduce((n, l) => n + l.qty * l.unitMinor, 0);
+const cartRest = () => state.cart[0] ? { id: state.cart[0].restaurantId, name: state.cart[0].restaurantName } : null;
+function persist() {
+  localStorage.setItem('gather-cart', JSON.stringify(state.cart));
+  $('#cart-button').innerHTML = `${icon('bag', 20)}<span>Cart</span><i>${cartCount()}</i>`;
+  state.checkoutKey = null;
 }
-function customize(item){
- const groups=item.type==='drink'?[{name:'Size',required:true,max:1,options:item.sizes.map(s=>({id:String(s.ml),label:`${s.ml} ml`,priceDelta:s.price}))}]:(item.modifierGroups||[]);
- openModal(`<h2>${e(item.name)}</h2><p>${e(description(item))}</p><form id="custom-form">${groups.map((g,idx)=>`<fieldset class="option-group" style="border:0;padding:0"><legend>${e(g.name)} <span class="hint">${g.required?'Choose 1':'Optional'}</span></legend>${g.options.map((o,n)=>`<div class="option"><label><input type="${g.max===1?'radio':'checkbox'}" name="group-${idx}" value="${e(o.id)}" ${g.required&&n===0?'checked':''}>${e(o.label)}</label><span>${o.priceDelta?`${item.type==='drink'?'':'+ '}${money(o.priceDelta)}`:'Included'}</span></div>`).join('')}</fieldset>`).join('')}<div class="modal-bottom"><div class="quantity"><button type="button" id="less" aria-label="Decrease quantity">−</button><span id="custom-qty">1</span><button type="button" id="more" aria-label="Increase quantity">+</button></div><button type="submit" class="primary" id="add-price">Add to bag</button></div><p class="form-error" id="custom-error" role="alert"></p></form>`);
- let qty=1;const update=()=>{$('#custom-qty').textContent=qty;let price=item.basePrice||0;groups.forEach((g,idx)=>{modal.querySelectorAll(`[name="group-${idx}"]:checked`).forEach(input=>{price+=g.options.find(o=>o.id===input.value).priceDelta||0;});});$('#add-price').textContent=`Add to bag · ${money(price*qty)}`;return price;};
- $('#less').onclick=()=>{qty=Math.max(1,qty-1);update();};$('#more').onclick=()=>{qty=Math.min(20,qty+1);update();};modal.querySelectorAll('input').forEach(i=>i.addEventListener('change',update));update();
- $('#custom-form').onsubmit=ev=>{ev.preventDefault();const modifiers=[];for(let idx=0;idx<groups.length;idx++){const g=groups[idx],selected=[...modal.querySelectorAll(`[name="group-${idx}"]:checked`)];if((g.required&&selected.length<1)||selected.length>(g.max||20)){$('#custom-error').textContent=`Check the choices for ${g.name}.`;return;}selected.forEach(input=>modifiers.push({group:g.name,optionId:input.value}));}const price=update(),signature=JSON.stringify({itemId:item._id,modifiers}),old=cart.find(l=>l.signature===signature);if(old)old.qty=Math.min(20,old.qty+qty);else cart.push({signature,itemId:item._id,name:item.name,modifiers,qty,unitMinor:price,image:image(item)});persist();checkoutKey=null;modal.close();toast(`${item.name} added to your bag`);};
+function addLine(item, rest, modifiers, qty, unitMinor) {
+  const signature = JSON.stringify({ itemId: item._id, modifiers });
+  const old = state.cart.find((l) => l.signature === signature);
+  if (old) old.qty = Math.min(20, old.qty + qty);
+  else state.cart.push({ signature, itemId: item._id, name: item.name, restaurantId: rest._id, restaurantName: rest.name, modifiers, qty, unitMinor, veg: (item.tags || []).includes('veg') });
+  persist();
 }
-function cartLines(){return cart.map((l,idx)=>`<div class="cart-line"><img src="${e(l.image)}" width="68" height="68" alt=""><div class="cart-name"><h3>${e(l.name)}</h3><p>${e(l.modifiers.map(m=>m.optionId).join(', '))}</p><button class="text-button remove" data-index="${idx}" aria-label="Remove ${e(l.name)}">Remove</button></div><div class="quantity"><button class="qty" data-index="${idx}" data-delta="-1" aria-label="Decrease ${e(l.name)} quantity">−</button><span>${l.qty}</span><button class="qty" data-index="${idx}" data-delta="1" aria-label="Increase ${e(l.name)} quantity">+</button></div><span class="money">${money(l.unitMinor*l.qty)}</span></div>`).join('');}
-function bindCart(){main.querySelectorAll('.qty,.remove').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.index);if(b.classList.contains('remove'))cart.splice(i,1);else{cart[i].qty=Math.min(20,cart[i].qty+Number(b.dataset.delta));if(cart[i].qty<1)cart.splice(i,1);}persist();checkoutKey=null;renderCart();});}
-function renderCart(){
- if(!cart.length){main.innerHTML=header('Your bag')+empty('A good meal starts here','Your bag is waiting for something delicious.');return;}
- const total=cart.reduce((n,l)=>n+l.qty*l.unitMinor,0);
- main.innerHTML=header('Your bag','Make it yours')+`<div class="checkout-grid"><section class="panel"><h2>Your picks</h2>${cartLines()}<a href="#menu" class="text-button">+ Add something else</a></section><section class="panel"><h2>The total</h2><div class="total-row"><span>Items</span><span>${money(total)}</span></div><div class="total-row"><span>Delivery</span><span>Included</span></div><div class="total-row final"><span>Total</span><span>${money(total)}</span></div><p class="hint">Pay at checkout (demo) or in cash.</p><div class="divider"></div><a class="primary" href="${user?'#checkout':'#account?next=checkout'}">${user?'Checkout':'Sign in to checkout'} ${icon('arrow')}</a></section></div>`;bindCart();
+function guardRestaurant(rest, go) {
+  const cr = cartRest();
+  if (!cr || cr.id === rest._id) return go();
+  openModal(`<h2>Start a new cart?</h2><p class="hint">Your cart has items from ${h(cr.name)}. A cart holds one restaurant at a time.</p><div class="mb"><button class="btn sec" id="keep">Keep it</button><button class="btn" id="swap">Start new</button></div>`);
+  $('#keep').onclick = () => modal.close();
+  $('#swap').onclick = () => { state.cart = []; persist(); modal.close(); go(); };
 }
-function addressForm(address={}){return`<label class="field full">Delivery address<textarea name="line" autocomplete="street-address" required minlength="8" maxlength="300" rows="2" placeholder="Building, street & area…">${e(address.line||'')}</textarea></label><label class="field full">Phone number<input type="tel" name="phone" autocomplete="tel" required pattern="[+0-9 ()-]{8,20}" value="${e(address.phone||'')}" placeholder="Your contact number…"></label><label class="field full">Delivery note <span class="hint">Optional</span><input name="note" maxlength="200" autocomplete="off" value="${e(address.note||'')}" placeholder="Landmark or instructions…"></label><div class="full"><button type="button" class="secondary" id="locate">${icon('pin')} Use my location</button><p class="hint" id="location-hint">Choose your delivery pin, then check the coordinates.</p></div><label class="field coordinate">Latitude<input name="lat" type="number" min="-90" max="90" step="any" required value="${e(address.lat??'')}" placeholder="18.4700…"></label><label class="field coordinate">Longitude<input name="lng" type="number" min="-180" max="180" step="any" required value="${e(address.lng??'')}" placeholder="73.8760…"></label>`;}
-function bindLocation(form){$('#locate').onclick=()=>{if(!navigator.geolocation){$('#location-hint').textContent='Location is unavailable. Enter your pin coordinates below.';return;}$('#location-hint').textContent='Finding your location…';navigator.geolocation.getCurrentPosition(p=>{form.elements.lat.value=p.coords.latitude.toFixed(6);form.elements.lng.value=p.coords.longitude.toFixed(6);$('#location-hint').textContent='Location set. Check that this is your delivery address.';},()=>{$('#location-hint').textContent='Could not access location. Enter the coordinates below.';},{enableHighAccuracy:true,timeout:10000,maximumAge:0});};}
-function formAddress(form){const fd=new FormData(form);return{line:fd.get('line'),phone:fd.get('phone'),note:fd.get('note'),lat:Number(fd.get('lat')),lng:Number(fd.get('lng'))};}
-function renderCheckout(){if(!user){location.hash='account?next=checkout';return;}if(!cart.length){location.hash='cart';return;}
- const total=cart.reduce((n,l)=>n+l.qty*l.unitMinor,0);main.innerHTML=header('One last thing.','Checkout')+`<div class="checkout-grid"><section class="panel"><h2>Where to?</h2><form id="checkout-form" class="form-grid">${addressForm(user.address||{})}<label class="full option"><span><input type="checkbox" name="save" checked> Save this address to my account</span></label><div class="full pay-choice" role="radiogroup" aria-label="Payment"><label class="pay-option"><input type="radio" name="payment" value="mock" checked><span>${icon('card')}<b>Pay now</b><small>Demo</small></span></label><label class="pay-option"><input type="radio" name="payment" value="cod"><span>${icon('cash')}<b>Cash</b><small>On delivery</small></span></label></div><p class="form-error full" id="checkout-error" role="alert"></p><button class="primary full" type="submit">Place order · ${money(total)} ${icon('arrow')}</button></form></section><aside class="panel"><h2>Your order</h2>${cart.map(l=>`<div class="total-row"><span>${l.qty} × ${e(l.name)}</span><span class="money">${money(l.qty*l.unitMinor)}</span></div>`).join('')}<div class="total-row final"><span>Total</span><span>${money(total)}</span></div><p class="hint">Delivery included · Demo payments never touch real money</p><a href="#cart" class="text-button">Edit bag</a></aside></div>`;
- const form=$('#checkout-form');bindLocation(form);form.onsubmit=async ev=>{ev.preventDefault();const button=form.querySelector('[type=submit]');button.disabled=true;button.textContent='Placing your order…';try{const address=formAddress(form);if(form.elements.save.checked){const d=await api('/me/address',{method:'PUT',body:address});user=d.user;}checkoutKey ||= crypto.randomUUID();const d=await api('/orders',{method:'POST',headers:{'Idempotency-Key':checkoutKey},body:{items:cart.map(l=>({itemId:l.itemId,qty:l.qty,modifiers:l.modifiers})),address,payment:form.elements.payment.value}});cart=[];persist();checkoutKey=null;location.hash=`order/${d.orderId}`;}catch(err){$('#checkout-error').textContent=err.message;$('#checkout-error').focus();button.disabled=false;button.textContent=`Place order · ${money(total)}`;}};
+function lineSimple(item) { return state.cart.find((l) => l.signature === JSON.stringify({ itemId: item._id, modifiers: [] })); }
+const needsChoices = (i) => i.type === 'drink' || (i.modifierGroups || []).length > 0;
+
+function openModal(html) { modalBody.innerHTML = html; if (!modal.open) modal.showModal(); }
+$('#modal-x').innerHTML = icon('x', 18);
+$('#modal-x').addEventListener('click', () => modal.close());
+modal.addEventListener('click', (ev) => { if (ev.target === modal) { const r = modal.getBoundingClientRect(); if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) modal.close(); } });
+
+/* ---------- shell ---------- */
+function shell(page) {
+  const tabs = [['#home', 'home', 'pin', 'Places'], ['#orders', 'orders', 'receipt', 'Orders']];
+  if (state.user?.role === 'business') tabs.push(['#business/dashboard', 'dashboard', 'store', 'My restaurant']);
+  else tabs.push(['#business', 'business', 'store', 'For restaurants']);
+  tabs.push(['#account', 'account', 'user', state.user ? 'Account' : 'Sign in']);
+  const html = tabs.map(([href, key, ic, label]) => `<a href="${href}" class="${page === key ? 'on' : ''}">${icon(ic, 20)}${label}</a>`).join('');
+  $('#tabs').innerHTML = html;
+  $('#tabbar').innerHTML = html.replace(/>For restaurants</g, '>Restaurants<').replace(/>My restaurant</g, '>Mine<');
+  $('#top').classList.toggle('sc', scrollY > 8);
 }
-function renderAccount(){
- if(user){main.innerHTML=header(`Hello, ${user.name.split(' ')[0]}.`,'Your account')+`<div class="checkout-grid"><section class="panel"><h2>Delivery details</h2><form id="address-form" class="form-grid" style="margin-top:22px">${addressForm(user.address||{})}<p id="address-error" class="form-error full" role="alert"></p><button class="primary full">Save address</button></form></section><aside class="panel stack"><h2>${e(user.name)}</h2><p>${e(user.email)}</p><a class="secondary" href="#orders">Your orders ${icon('arrow')}</a><button class="text-button" id="logout">Sign out</button></aside></div>`;const form=$('#address-form');bindLocation(form);form.onsubmit=async ev=>{ev.preventDefault();const b=form.querySelector('[type=submit]')||form.querySelector('.primary');b.disabled=true;try{user=(await api('/me/address',{method:'PUT',body:formAddress(form)})).user;toast('Delivery details saved');}catch(err){$('#address-error').textContent=err.message;}finally{b.disabled=false;}};$('#logout').onclick=async()=>{await api('/auth/logout',{method:'POST',body:{}});user=null;localStorage.setItem('gather-logout',String(Date.now()));renderAccount();};return;}
- let register=false;main.innerHTML=`<section class="panel narrow"><span class="eyebrow">A seat at the table</span><h1 style="font-size:38px;margin-top:12px">Welcome to gather.</h1><div class="auth-tabs"><button id="login-tab" class="active">Sign in</button><button id="register-tab">Create account</button></div><form id="auth-form" class="form-stack"><label class="field hidden" id="name-field">Your name<input name="name" autocomplete="name" maxlength="80" minlength="2" placeholder="Your name…"></label><label class="field">Email<input name="email" type="email" autocomplete="email" spellcheck="false" required placeholder="you@example.com…"></label><label class="field">Password<input name="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" required placeholder="At least 10 characters…"></label><button type="button" class="text-button" id="forgot" style="align-self:flex-start">Forgot your password?</button><p class="form-error" id="auth-error" role="alert"></p><button class="primary" type="submit" id="auth-submit">Sign in ${icon('arrow')}</button></form></section>`;
- const form=$('#auth-form');function tab(value){register=value;$('#name-field').classList.toggle('hidden',!value);form.elements.name.required=value;form.elements.password.autocomplete=value?'new-password':'current-password';$('#login-tab').classList.toggle('active',!value);$('#register-tab').classList.toggle('active',value);$('#auth-submit').textContent=value?'Create account':'Sign in';$('#auth-error').textContent='';}$('#login-tab').onclick=()=>tab(false);$('#register-tab').onclick=()=>tab(true);$('#forgot').onclick=()=>renderForgot();
- form.onsubmit=async ev=>{ev.preventDefault();const b=$('#auth-submit');b.disabled=true;b.textContent=register?'Creating account…':'Signing in…';try{user=(await api(`/auth/${register?'register':'login'}`,{method:'POST',body:Object.fromEntries(new FormData(form))})).user;const next=new URLSearchParams(location.hash.split('?')[1]).get('next');if(next==='checkout')location.hash='checkout';else renderAccount();}catch(err){$('#auth-error').textContent=err.message;}finally{b.disabled=false;b.textContent=register?'Create account':'Sign in';}};
+addEventListener('scroll', () => $('#top').classList.toggle('sc', scrollY > 8), { passive: true });
+$('#cart-button').addEventListener('click', () => { location.hash = 'cart'; });
+
+/* ---------- receipt ---------- */
+function railHtml(stage) {
+  const idx = STAGES.findIndex((s) => s[0] === stage);
+  return `<div class="rail">${STAGES.map(([s, ic], i) => `${i ? `<s class="${i <= idx ? 'd' : ''}"></s>` : ''}<div class="st"><b class="${i < idx ? 'd' : i === idx ? 'c' : ''}">${icon(i < idx ? 'check' : ic, 16)}</b><em>${stageLabel[s]}</em></div>`).join('')}</div>`;
 }
-function renderForgot(){let devToken='';main.innerHTML=`<section class="panel narrow"><span class="eyebrow">Account recovery</span><h1 style="font-size:38px;margin-top:12px">Reset your password.</h1><form id="forgot-form" class="form-stack"><label class="field">Email<input name="email" type="email" autocomplete="email" spellcheck="false" required placeholder="you@example.com…"></label><p class="form-error" id="forgot-error" role="alert"></p><button class="primary" id="forgot-submit">Email me a reset token</button></form><button class="text-button" id="back-login">Back to sign in</button></section>`;$('#back-login').onclick=()=>renderAccount();$('#forgot-form').onsubmit=async ev=>{ev.preventDefault();const email=new FormData(ev.target).get('email');const b=$('#forgot-submit');b.disabled=true;try{const r=await api('/auth/forgot',{method:'POST',body:{email}});devToken=r.devResetToken||'';main.innerHTML=`<section class="panel narrow"><span class="eyebrow">Account recovery</span><h1 style="font-size:38px;margin-top:12px">Choose a new password.</h1><p style="margin:12px 0">A reset token was sent to ${e(email)}.${devToken?` Demo build, your token is <strong>${e(devToken)}</strong>.`:''}</p><form id="reset-form" class="form-stack"><label class="field">Reset token<input name="token" required value="${e(devToken)}" placeholder="Paste the reset token…"></label><label class="field">New password<input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required placeholder="At least 10 characters…"></label><p class="form-error" id="reset-error" role="alert"></p><button class="primary" id="reset-submit">Set new password</button></form></section>`;$('#reset-form').onsubmit=async ev2=>{ev2.preventDefault();const f=new FormData(ev2.target);const b2=$('#reset-submit');b2.disabled=true;try{await api('/auth/reset',{method:'POST',body:{email,token:f.get('token'),password:f.get('password')}});toast('Password updated. Sign in with your new password.');renderAccount();}catch(err){$('#reset-error').textContent=err.message;b2.disabled=false;}};}catch(err){$('#forgot-error').textContent=err.message;b.disabled=false;}};}
-async function renderOrders(){if(!user){main.innerHTML=header('Your orders')+empty('Your next favorite is waiting','Sign in to see your orders.','#account','Sign in');return;}loading();const {orders}=await api('/orders');main.innerHTML=header('Your orders','The good-food archive')+(orders.length?orders.map(o=>`<article class="order-card"><div><span class="state ${o.status==='CANCELLED'?'failed':''}">${e(labels[o.stage]||o.stage)}</span><h3>${e(o.items.map(i=>`${i.qty} × ${i.name}`).join(', '))}</h3><p>${date(o.createdAt)} · ${money(o.totalMinor)}</p></div><div class="order-actions"><a class="secondary" href="#order/${o.orderId}">View order ${icon('arrow')}</a><button class="text-button" data-reorder="${o.orderId}">Order again</button></div></article>`).join(''):empty('Your first order awaits','Pick something you love from the menu.'));main.querySelectorAll('[data-reorder]').forEach(b=>b.onclick=()=>{const o=orders.find(o=>o.orderId===b.dataset.reorder);cart=o.items.map(i=>{const current=menu.find(m=>m._id===i.itemId);return current?{...i,image:image(current),signature:JSON.stringify({itemId:i.itemId,modifiers:i.modifiers})}:null;}).filter(Boolean);persist();checkoutKey=null;toast('Added to your bag. Check current prices at checkout.');location.hash='cart';});}
-const stages=['CONFIRMED','PREPARING','READY','OUT_FOR_DELIVERY','DELIVERED'];
-async function renderOrder(id){loading();let map=null,marker=null,lastStage=null;const refresh=async()=>{const o=await api(`/orders/${encodeURIComponent(id)}`);if(!location.hash.startsWith(`#order/${id}`))return;if(lastStage!==o.stage){lastStage=o.stage;main.innerHTML=header(labels[o.stage]||'Your order',`Order ${id.slice(0,8)}`)+`<div class="tracking-grid"><section class="panel"><p class="eyebrow">${o.status==='CANCELLED'?'Not completed':e(o.payment?.label||'Order')}</p><h2 class="status-title">${money(o.totalMinor)}</h2>${o.status==='CANCELLED'?`<p style="margin-top:18px">${e(o.failureReason==='NO_DRIVER'?'No delivery partner was available. Please try again later.':o.failureReason==='OUT_OF_STOCK'?'One of your items is no longer available. Try another item.':['PAYMENT_DECLINED','LIMIT_EXCEEDED'].includes(o.failureReason)?'The demo payment was declined. Nothing was charged.':'This order could not be completed. No payment was taken.')}</p>`:`<ol class="steps">${stages.map((s,i)=>`<li class="${stages.indexOf(o.stage)>=i?'done':''} ${o.stage===s?'current':''}"><span class="step-dot">${stages.indexOf(o.stage)>i?'✓':i+1}</span>${labels[s]}</li>`).join('')}</ol>`}${o.stage==='CONFIRMED'?`<button class="secondary" id="cancel-order" style="margin-top:18px">Cancel this order</button>`:''}<div class="detail-row"><strong>Delivering to</strong><p>${e(o.address.line)}</p></div><div class="detail-row"><strong>Delivery partner</strong><p>${e(o.driver?.name||'Awaiting assignment')}</p><p class="hint">Location updates appear when your partner shares GPS.</p></div><details><summary>Order details</summary>${o.payment?.ledger?.length?`<div class="ledger">${o.payment.ledger.map(l=>`<div class="total-row"><span>${e(({AUTH:'Hold placed',CAPTURE:'Paid',VOID:'Hold released',REFUND:'Refunded'})[l.kind]||l.kind)}</span><span>${money(l.amountMinor)}</span></div>`).join('')}</div>`:''}${o.items.map(i=>`<div class="total-row"><span>${i.qty} × ${e(i.name)}</span><span>${money(i.unitMinor*i.qty)}</span></div>`).join('')}<p>${e(o.address.note||'No delivery note')}</p></details></section><div id="tracking-map" class="map"></div></div>`;map=await mountMap($('#tracking-map'),o.address,o.driver);marker=map?.marker;const cb=$('#cancel-order');if(cb)cb.onclick=async()=>{const reason=window.prompt('Why are you cancelling this order?','Changed my mind');if(reason===null)return;cb.disabled=true;try{await api(`/orders/${id}/cancel`,{method:'POST',body:{reason}});toast('Order cancelled. Any payment hold has been reversed.');await refresh();}catch(err){toast(err.message);cb.disabled=false;}};}else if(map?.map&&Number.isFinite(o.driver?.lat)){if(!marker)marker=new window.google.maps.Marker({map:map.map,position:{lat:o.driver.lat,lng:o.driver.lng},title:o.driver.name,label:'D'});else marker.setPosition({lat:o.driver.lat,lng:o.driver.lng});}else if(marker){marker.setMap(null);marker=null;}};await refresh();poller=setInterval(()=>{if(!document.hidden)refresh().catch(()=>toast('Could not refresh tracking. Retrying shortly.'));},5000);}
-window.gm_authFailure=()=>{document.querySelectorAll('.map').forEach(container=>{container.innerHTML='<div class="map-message"><h3>Map unavailable</h3><p>Your delivery details are saved. Please check the order details.</p></div>';});};
+function receiptHtml({ lines, total, stage, flat = false, head }) {
+  return `<div class="rc ${flat ? 'flat' : ''}"><div class="h"><span>${icon('receipt', 16)} ${h(head || 'RECEIPT')}</span></div>${lines.length ? lines.map((l) => `<div class="r"><span>${l.veg === undefined ? '' : vegMark(l.veg)}${l.qty} × ${h(l.name)}</span><b>${money(l.qty * l.unitMinor)}</b></div>`).join('') : `<div class="r" style="justify-content:center;color:var(--mut);padding:26px 0">${icon('bag', 26)}</div>`}<div class="tot"><span>Total</span><span>${money(total)}</span></div>${railHtml(stage)}</div>`;
+}
+
+/* ---------- home ---------- */
+function matches(r) {
+  const f = state.filter, c = CATS.find((x) => x[1] === f.cat);
+  if (f.cat === 'Veg' && !r.veg) return false;
+  if (c && c[2] && !(r.cuisine || []).join(' ').toLowerCase().includes(c[2])) return false;
+  if (f.veg && !r.veg) return false;
+  if (f.open && !orderable(r)) return false;
+  if (f.q && !`${r.name} ${(r.cuisine || []).join(' ')} ${r.area}`.toLowerCase().includes(f.q.toLowerCase())) return false;
+  return true;
+}
+function tileFor(r) {
+  if (r.image) return `<div class="ph photo" role="img" aria-label="${h(r.name)}" style="background-image:url('${h(r.image)}')"></div>`;
+  if (r.logo) return `<div class="ph brand"><img src="${h(r.logo)}" alt="${h(r.name)} logo" loading="lazy"></div>`;
+  return `<div class="ph tile" aria-hidden="true">${h(r.name.trim()[0] || 'g').toUpperCase()}</div>`;
+}
+function cardHtml(r) {
+  return `<a href="#r/${h(r._id)}" class="card rv"><div class="phw">${tileFor(r)}</div><span class="ic2">${icon(cuisineIcon(r), 20)}${h((r.cuisine || [])[0] || 'Kitchen')}</span>${orderable(r) ? '' : `<span class="soon">${icon('clock', 16)}Soon</span>`}<div class="bd"><div><h3>${h(r.name)}</h3><div class="meta"><span>${icon('pin', 16)}${h(r.area)}</span>${r.prepMinutes ? `<span>${icon('clock', 16)}${r.prepMinutes} min</span>` : ''}<span>${vegMark(r.veg)}</span></div></div><span class="go">${icon('arrow', 20)}</span></div></a>`;
+}
+function ffHtml(r) {
+  return `<a href="#r/${h(r._id)}" class="ffc rv"><div class="lg"><img src="${h(r.logo)}" alt="" loading="lazy"></div><span>${h(r.name)}<small>${h((r.cuisine || [])[0] || '')}</small></span></a>`;
+}
+function renderResults() {
+  const list = state.restaurants.filter(matches), fast = list.filter((r) => r.logo && !r.image), places = list.filter((r) => !(r.logo && !r.image));
+  $('#places').innerHTML = places.length ? `<div class="sech">${icon('store', 26)}Restaurants<small>${places.length}</small></div><div class="grid">${places.map(cardHtml).join('')}</div>` : '';
+  $('#fast').innerHTML = fast.length ? `<div class="sech" style="margin-top:44px">${icon('burger', 26)}Fast food<small>${fast.length}</small></div><div class="ff">${fast.map(ffHtml).join('')}</div>` : '';
+  $('#none').innerHTML = list.length ? '' : `<div class="empty">${icon('search', 40)}<h2>No matches</h2></div>`;
+  reveal(main);
+}
+async function renderHome() {
+  const cr = cartRest();
+  main.innerHTML = `<div class="hero-glow"></div><section class="hero"><h1 class="big">Eat <em>Pune.</em></h1>${receiptHtml({ lines: state.cart, total: cartTotal(), stage: 'CONFIRMED', head: cr ? cr.name.toUpperCase() : 'YOUR ORDER' })}</section>
+  <div class="filters" id="filters"><div class="chips" role="group" aria-label="Categories">${CATS.map(([ic, l]) => `<button class="chip ${state.filter.cat === l ? 'on' : ''}" data-cat="${l}" aria-pressed="${state.filter.cat === l}">${icon(ic, 18)}${l}</button>`).join('')}</div>
+  <button class="tog ${state.filter.veg ? 'on' : ''}" id="t-veg" aria-pressed="${state.filter.veg}">${vegMark(true)}Veg only<span class="sw"></span></button>
+  <button class="tog ${state.filter.open ? 'on' : ''}" id="t-open" aria-pressed="${state.filter.open}">${icon('bag', 18)}Open for orders<span class="sw"></span></button>
+  <label class="search">${icon('search', 18)}<input id="q" type="search" aria-label="Search" autocomplete="off" style="border:0;outline:0;background:none;font:inherit;width:100%" value="${h(state.filter.q)}"></label></div>
+  <div id="again"></div><div id="places"></div><div id="fast"></div><div id="none"></div>
+  <section class="flow"><div class="steps">${[['bag', 'Pick'], ['pan', 'Cook'], ['bike', 'Ride']].map(([ic, l], i) => `<div data-i="${i}" class="${i === 0 ? 'on' : ''}"><span class="num">${icon(ic, 22)}</span><h3>${l}</h3></div>`).join('')}</div><div class="pin" id="flowpin"></div></section>`;
+  $('#flowpin').innerHTML = receiptHtml({ lines: state.cart, total: cartTotal(), stage: 'CONFIRMED', flat: true, head: 'YOUR ORDER' });
+  $$('[data-cat]').forEach((b) => b.onclick = () => { state.filter.cat = b.dataset.cat; $$('[data-cat]').forEach((x) => { const on = x.dataset.cat === state.filter.cat; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); renderResults(); });
+  $('#t-veg').onclick = (ev) => { state.filter.veg = !state.filter.veg; ev.currentTarget.classList.toggle('on', state.filter.veg); renderResults(); };
+  $('#t-open').onclick = (ev) => { state.filter.open = !state.filter.open; ev.currentTarget.classList.toggle('on', state.filter.open); renderResults(); };
+  $('#q').oninput = (ev) => { state.filter.q = ev.target.value; renderResults(); };
+  renderResults();
+  // Receipt rail follows the section the visitor is reading.
+  const rails = ['CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY'];
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => entries.forEach((en) => {
+      if (!en.isIntersecting) return;
+      $$('.flow .steps>div').forEach((d) => d.classList.toggle('on', d === en.target));
+      const rc = $('#flowpin .rail'); if (rc) rc.outerHTML = railHtml(rails[Number(en.target.dataset.i)]);
+    }), { rootMargin: '-45% 0px -45% 0px' });
+    $$('.flow .steps>div').forEach((d) => io.observe(d));
+  }
+  if (state.user) loadAgain();
+}
+async function loadAgain() {
+  try {
+    const { orders } = await api('/orders'), seen = new Set(), recent = [];
+    for (const o of orders) { if (o.status === 'CANCELLED' || !o.restaurantId || seen.has(o.restaurantId)) continue; seen.add(o.restaurantId); recent.push(o); if (recent.length === 4) break; }
+    const slot = $('#again'); if (!slot || !recent.length) return;
+    slot.innerHTML = `<div class="sech">${icon('receipt', 26)}Order again</div><div class="again">${recent.map((o) => `<a class="ag rv" href="#r/${h(o.restaurantId)}"><div><b>${h(o.restaurantName || 'Gather Kitchen')}</b><small>${icon('clock', 14)}${when(o.createdAt)}<span>·</span>${money(o.totalMinor)}</small></div><span class="re">${icon('arrow', 16)}</span></a>`).join('')}</div>`;
+    reveal(slot);
+  } catch { /* shown only for signed-in customers */ }
+}
+
+/* ---------- restaurant ---------- */
+function cartPanelHtml(rest) {
+  const mine = state.cart.filter((l) => l.restaurantId === rest._id), total = mine.reduce((n, l) => n + l.qty * l.unitMinor, 0);
+  return `<h3>${icon('bag', 22)}Cart${mine.length ? `<span class="tag" style="margin-left:auto">${mine.reduce((n, l) => n + l.qty, 0)}</span>` : ''}</h3>${mine.length ? mine.map((l) => `<div class="cl"><span class="nm">${vegMark(l.veg)}<span>${h(l.name)}${l.modifiers.length ? `<br><small class="hint">${h(l.modifiers.map((m) => m.optionId).join(', '))}</small>` : ''}</span></span><div class="step"><button data-sig='${h(l.signature)}' data-d="-1" aria-label="Fewer ${h(l.name)}">${icon('minus', 16)}</button><b>${l.qty}</b><button data-sig='${h(l.signature)}' data-d="1" aria-label="More ${h(l.name)}">${icon('plus', 16)}</button></div><b>${money(l.qty * l.unitMinor)}</b></div>`).join('') + `<div class="row"><span>${icon('tag', 16)}Items</span><span>${money(total)}</span></div><div class="row"><span>${icon('bike', 16)}Delivery</span><span>Included</span></div><div class="row t"><span>To pay</span><span>${money(total)}</span></div><a class="btn" href="${state.user ? '#checkout' : '#account?next=checkout'}">Checkout ${icon('arrow', 20)}</a>` : `<div class="empty">${icon('bag', 36)}<h2>No orders yet</h2></div>`}`;
+}
+function bindSteppers(root, after) {
+  $$('[data-sig]', root).forEach((b) => b.onclick = () => {
+    const l = state.cart.find((x) => x.signature === b.dataset.sig); if (!l) return;
+    l.qty = Math.min(20, l.qty + Number(b.dataset.d)); if (l.qty < 1) state.cart.splice(state.cart.indexOf(l), 1);
+    persist(); after();
+  });
+}
+function restaurantBody(rest, items) {
+  const groups = [...new Set(items.map(itemCat))].map((c) => [c, items.filter((i) => itemCat(i) === c)]);
+  const ctl = (i) => {
+    if (i.available === false) return `<span class="tag">Unavailable</span>`;
+    const l = !needsChoices(i) && lineSimple(i);
+    if (l) return `<div class="step"><button data-sig='${h(l.signature)}' data-d="-1" aria-label="Fewer ${h(i.name)}">${icon('minus', 16)}</button><b>${l.qty}</b><button data-sig='${h(l.signature)}' data-d="1" aria-label="More ${h(i.name)}">${icon('plus', 16)}</button></div>`;
+    return `<button class="addb" data-add="${h(i._id)}">ADD</button>`;
+  };
+  return `<div class="rest"><nav class="cats" aria-label="Menu sections">${groups.map(([c], n) => `<a href="#" data-goto="g${n}" class="${n === 0 ? 'on' : ''}">${icon('list', 18)}${h(c)}</a>`).join('')}</nav><div>${groups.map(([c, list], n) => `<section class="grp" id="g${n}"><h2>${h(c)}</h2>${list.map((i) => `<div class="item rv ${i.available === false ? 'off' : ''}">${i.image ? `<div class="th" style="background-image:url('${h(i.image)}')" role="img" aria-label="${h(i.name)}"></div>` : ''}<div><h4>${(i.tags || []).includes('veg') ? vegMark(true) + ' ' : (i.tags || []).includes('non-veg') ? vegMark(false) + ' ' : ''}${h(i.name)}</h4><div class="pr">${i.sizes ? 'From ' : ''}${money(i.basePrice ?? i.sizes?.[0]?.price ?? 0)}</div>${i.description ? `<p>${h(i.description)}</p>` : ''}</div><div class="ctl">${ctl(i)}</div></div>`).join('')}</section>`).join('')}</div><aside class="cartp" id="cartp">${cartPanelHtml(rest)}</aside></div>`;
+}
+async function renderRestaurant(id) {
+  main.innerHTML = '<div class="skel" style="margin-top:20px"></div>';
+  const { restaurant: rest, items } = await api(`/restaurants/${encodeURIComponent(id)}`);
+  state.rest = { rest, items };
+  const cover = rest.image ? `<div class="cover" style="background-image:url('${h(rest.image)}')">` : `<div class="cover plain">${rest.logo ? `<div class="logo-tile"><img src="${h(rest.logo)}" alt="${h(rest.name)} logo"></div>` : ''}`;
+  const body = items.length ? restaurantBody(rest, items) : `<div class="panel" style="margin-top:26px;display:flex;gap:20px;align-items:center;flex-wrap:wrap"><span class="tile-ic" style="color:var(--g)">${icon('clock', 34)}</span><div style="flex:1;min-width:220px"><h3 style="font-size:22px;letter-spacing:-.03em">Ordering opens soon</h3><p class="hint">This restaurant has not published a menu yet.</p></div><a class="btn sm" href="#business">${icon('store', 18)}Own this place</a></div>`;
+  main.innerHTML = `<div style="margin-top:18px"><a class="lnk" href="#home">${icon('back', 18)}Places</a></div>${cover}<div class="t"><h1>${h(rest.name)}</h1><div class="m"><span>${icon('pin', 16)}${h(rest.area)}</span>${rest.prepMinutes ? `<span>${icon('clock', 16)}${rest.prepMinutes} min</span>` : ''}<span>${vegMark(rest.veg)}</span></div></div></div>${rest.imageCredit ? `<p class="credit">${h(rest.imageCredit)}</p>` : ''}${rest.description ? `<p class="hint" style="margin-top:14px">${h(rest.description)}</p>` : ''}${body}<div class="mbar" id="mbar" style="display:none"></div>`;
+  if (!items.length) return;
+  const refresh = () => { const sc = scrollY; $('#cartp').innerHTML = cartPanelHtml(rest); bindSteppers($('#cartp'), refresh); $$('.item .ctl').forEach((c) => { const i = items.find((x) => x._id === c.closest('.item').querySelector('[data-add],[data-sig]')?.dataset.add) || null; void i; }); rebuildControls(); mobileBar(rest); scrollTo(0, sc); };
+  const rebuildControls = () => {
+    const flat = [...new Set(items.map(itemCat))].flatMap((c) => items.filter((i) => itemCat(i) === c));
+    $$('.item').forEach((el, n) => {
+      const i = flat[n]; if (!i) return;
+      const l = !needsChoices(i) && lineSimple(i);
+      el.querySelector('.ctl').innerHTML = i.available === false ? '<span class="tag">Unavailable</span>' : l ? `<div class="step"><button data-sig='${h(l.signature)}' data-d="-1" aria-label="Fewer ${h(i.name)}">${icon('minus', 16)}</button><b>${l.qty}</b><button data-sig='${h(l.signature)}' data-d="1" aria-label="More ${h(i.name)}">${icon('plus', 16)}</button></div>` : `<button class="addb" data-add="${h(i._id)}">ADD</button>`;
+    });
+    bindMenu();
+  };
+  const bindMenu = () => {
+    bindSteppers(main, refresh);
+    $$('[data-add]', main).forEach((b) => b.onclick = () => {
+      const item = items.find((i) => i._id === b.dataset.add);
+      guardRestaurant(rest, () => needsChoices(item) ? customize(item, rest, refresh) : (addLine(item, rest, [], 1, item.basePrice), refresh()));
+    });
+  };
+  bindMenu();
+  $$('[data-goto]').forEach((a) => a.onclick = (ev) => { ev.preventDefault(); $('#' + a.dataset.goto).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
+  const spy = new IntersectionObserver((entries) => entries.forEach((en) => { if (en.isIntersecting) $$('[data-goto]').forEach((a) => a.classList.toggle('on', a.dataset.goto === en.target.id)); }), { rootMargin: '-30% 0px -60% 0px' });
+  $$('.grp').forEach((g) => spy.observe(g));
+  mobileBar(rest); reveal(main);
+}
+function mobileBar(rest) {
+  const bar = $('#mbar'); if (!bar) return;
+  const mine = state.cart.filter((l) => l.restaurantId === rest._id), n = mine.reduce((a, l) => a + l.qty, 0), t = mine.reduce((a, l) => a + l.qty * l.unitMinor, 0);
+  bar.style.display = n ? '' : 'none';
+  bar.innerHTML = `<span>${n} ${n === 1 ? 'item' : 'items'} · ${money(t)}</span><a href="#cart" style="display:flex;gap:8px;align-items:center">View cart ${icon('arrow', 18)}</a>`;
+}
+function customize(item, rest, done) {
+  const groups = item.type === 'drink' ? [{ name: 'Size', required: true, max: 1, options: item.sizes.map((s) => ({ id: String(s.ml), label: `${s.ml} ml`, priceDelta: s.price })) }] : (item.modifierGroups || []);
+  openModal(`<h2>${h(item.name)}</h2><form id="cf">${groups.map((g, idx) => `<fieldset class="og"><legend>${h(g.name)}${g.required ? '' : ` <span class="tag">Optional</span>`}</legend>${g.options.map((o, n) => `<label class="opt2"><span><input type="${g.max === 1 ? 'radio' : 'checkbox'}" name="g${idx}" value="${h(o.id)}" ${g.required && n === 0 ? 'checked' : ''}>${h(o.label)}</span><span>${o.priceDelta ? `${item.type === 'drink' ? '' : '+ '}${money(o.priceDelta)}` : ''}</span></label>`).join('')}</fieldset>`).join('')}<div class="mb"><div class="step"><button type="button" id="less" aria-label="Fewer">${icon('minus', 16)}</button><b id="cq">1</b><button type="button" id="more" aria-label="More">${icon('plus', 16)}</button></div><button class="btn" id="cadd" type="submit"></button></div><p class="err" id="cerr" role="alert"></p></form>`);
+  let qty = 1;
+  const price = () => { let p = item.type === 'drink' ? 0 : item.basePrice || 0; groups.forEach((g, idx) => $$(`[name="g${idx}"]:checked`, modal).forEach((i) => { p += g.options.find((o) => o.id === i.value).priceDelta || 0; })); return p; };
+  const upd = () => { $('#cq').textContent = qty; $('#cadd').innerHTML = `Add ${icon('bag', 18)} ${money(price() * qty)}`; };
+  $('#less').onclick = () => { qty = Math.max(1, qty - 1); upd(); }; $('#more').onclick = () => { qty = Math.min(20, qty + 1); upd(); };
+  $$('input', modal).forEach((i) => i.addEventListener('change', upd)); upd();
+  $('#cf').onsubmit = (ev) => {
+    ev.preventDefault(); const mods = [];
+    for (let idx = 0; idx < groups.length; idx++) { const g = groups[idx], sel = $$(`[name="g${idx}"]:checked`, modal); if ((g.required && sel.length < 1) || sel.length > (g.max || 20)) { $('#cerr').textContent = `Check ${g.name}.`; return; } sel.forEach((i) => mods.push({ group: g.name, optionId: i.value })); }
+    addLine(item, rest, mods, qty, price()); modal.close(); done?.(); toast(`${item.name} added`);
+  };
+}
+
+/* ---------- cart & checkout ---------- */
+function renderCart() {
+  if (!state.cart.length) { main.innerHTML = `<h1 class="page-title">Cart</h1><div class="empty">${icon('bag', 44)}<h2>Your cart is empty</h2><a class="btn" href="#home">${icon('pin', 18)}Places</a></div>`; return; }
+  const cr = cartRest();
+  main.innerHTML = `<h1 class="page-title"><small>${h(cr.name)}</small>Cart</h1><div class="two"><div class="cartp" id="cartp" style="position:static">${cartPanelHtml({ _id: cr.id })}</div><div><a class="btn sec" href="#r/${h(cr.id)}">${icon('plus', 18)}Add more</a></div></div>`;
+  const refresh = () => { renderCart(); };
+  bindSteppers(main, refresh);
+}
+const geoBlock = (a = {}, label = 'Use my location') => `<button type="button" class="btn sec sm" id="locate" style="margin-bottom:8px">${icon('pin', 18)}${label}</button><p class="hint" id="lhint" style="margin-bottom:8px">${Number.isFinite(Number(a.lat)) && a.lat !== '' && a.lat != null ? 'Location set.' : ''}</p><details class="more"><summary>Enter coordinates instead</summary><div class="cols"><label class="fld"><span>Latitude</span><input name="lat" type="number" step="any" min="-90" max="90" value="${h(a.lat ?? '')}"></label><label class="fld"><span>Longitude</span><input name="lng" type="number" step="any" min="-180" max="180" value="${h(a.lng ?? '')}"></label></div></details>`;
+const hasPin = (form) => form.elements.lat.value !== '' && form.elements.lng.value !== '' && Number.isFinite(Number(form.elements.lat.value)) && Number.isFinite(Number(form.elements.lng.value));
+const addressFields = (a = {}) => `<label class="fld"><span>${icon('pin', 18)}Address</span><textarea name="line" required minlength="8" maxlength="300" autocomplete="street-address">${h(a.line || '')}</textarea></label><label class="fld"><span>${icon('phone', 18)}Phone</span><input name="phone" type="tel" inputmode="tel" required pattern="[0-9+ \\x2d]{8,20}" autocomplete="tel" value="${h(a.phone || '')}"></label>${geoBlock(a)}<label class="fld"><span>${icon('edit', 18)}Note <small class="opt">Optional</small></span><input name="note" maxlength="200" value="${h(a.note || '')}"></label>`;
+function bindLocate(form) {
+  $('#locate').onclick = () => {
+    if (!navigator.geolocation) { $('#lhint').textContent = 'Location is not available. Enter the coordinates.'; return; }
+    $('#lhint').textContent = 'Finding you…';
+    navigator.geolocation.getCurrentPosition((p) => { form.elements.lat.value = p.coords.latitude.toFixed(6); form.elements.lng.value = p.coords.longitude.toFixed(6); $('#lhint').textContent = 'Pin set.'; }, () => { $('#lhint').textContent = 'Could not get your location. Enter the coordinates.'; }, { enableHighAccuracy: true, timeout: 10000 });
+  };
+}
+const readAddress = (form) => { const f = new FormData(form); return { line: f.get('line'), phone: f.get('phone'), note: f.get('note'), lat: Number(f.get('lat')), lng: Number(f.get('lng')) }; };
+function renderCheckout() {
+  if (!state.user) { location.hash = 'account?next=checkout'; return; }
+  if (!state.cart.length) { location.hash = 'cart'; return; }
+  const cr = cartRest(), total = cartTotal();
+  main.innerHTML = `<h1 class="page-title"><small>${h(cr.name)}</small>Checkout</h1><div class="two"><form class="panel" id="co">${addressFields(state.user.address || {})}<label class="fld" style="grid-template-columns:auto 1fr;align-items:center;gap:10px"><input type="checkbox" name="save" checked style="width:20px;min-height:20px;accent-color:var(--g)"><span>Save address</span></label><div class="pay"><label><input type="radio" name="payment" value="mock" checked><span>${icon('card', 22)}Pay now</span></label><label><input type="radio" name="payment" value="cod"><span>${icon('cash', 22)}Cash</span></label></div><p class="err" id="coerr" role="alert"></p><button class="btn" type="submit">Place order · ${money(total)}</button></form><div>${receiptHtml({ lines: state.cart, total, stage: 'CONFIRMED', flat: true, head: cr.name.toUpperCase() })}</div></div>`;
+  const form = $('#co'); bindLocate(form);
+  form.onsubmit = async (ev) => {
+    ev.preventDefault(); const b = form.querySelector('[type=submit]'); b.disabled = true;
+    try {
+      if (!hasPin(form)) throw new Error('Tap "Use my location" so we can find you.');
+      const address = readAddress(form);
+      if (form.elements.save.checked) state.user = (await api('/me/address', { method: 'PUT', body: address })).user;
+      state.checkoutKey ||= crypto.randomUUID();
+      const d = await api('/orders', { method: 'POST', headers: { 'Idempotency-Key': state.checkoutKey }, body: { restaurantId: cr.id, items: state.cart.map((l) => ({ itemId: l.itemId, qty: l.qty, modifiers: l.modifiers })), address, payment: form.elements.payment.value } });
+      state.cart = []; persist(); location.hash = `order/${d.orderId}`;
+    } catch (err) { $('#coerr').textContent = err.message; b.disabled = false; }
+  };
+}
+
+/* ---------- account ---------- */
+function nextAfterAuth() { const next = new URLSearchParams(location.hash.split('?')[1]).get('next'); location.hash = next === 'checkout' ? 'checkout' : (state.user.role === 'business' ? 'business/dashboard' : 'home'); }
+function renderAccount() {
+  if (state.user) {
+    main.innerHTML = `<h1 class="page-title"><small>${h(state.user.email)}</small>Hello, ${h(state.user.name.split(' ')[0])}</h1><div class="two even"><form class="panel" id="af">${addressFields(state.user.address || {})}<p class="err" id="aerr" role="alert"></p><button class="btn" type="submit">Save</button></form><div class="panel"><a class="btn sec" href="#orders">${icon('receipt', 18)}Orders</a>${state.user.role === 'business' ? `<a class="btn sec" href="#business/dashboard">${icon('store', 18)}My restaurant</a>` : ''}<button class="btn dark" id="out">${icon('logout', 18)}Sign out</button></div></div>`;
+    const f = $('#af'); bindLocate(f);
+    f.onsubmit = async (ev) => { ev.preventDefault(); try { if (!hasPin(f)) throw new Error('Tap "Use my location" so we can find you.'); state.user = (await api('/me/address', { method: 'PUT', body: readAddress(f) })).user; toast('Saved'); } catch (err) { $('#aerr').textContent = err.message; } };
+    $('#out').onclick = async () => { await api('/auth/logout', { method: 'POST', body: {} }); state.user = null; localStorage.setItem('gather-logout', String(Date.now())); shell('account'); renderAccount(); };
+    return;
+  }
+  let reg = false;
+  main.innerHTML = `<div class="panel" style="max-width:480px;margin:40px auto"><div class="seg"><button class="on" id="t1">${icon('user', 18)}Sign in</button><button id="t2">${icon('plus', 18)}Create account</button></div><form id="auth"><label class="fld" id="nf" hidden><span>${icon('user', 18)}Name</span><input name="name" autocomplete="name" minlength="2" maxlength="80"></label><label class="fld"><span>Email</span><input name="email" type="email" required autocomplete="email" spellcheck="false"></label><label class="fld"><span>${icon('lock', 18)}Password</span><input name="password" type="password" required minlength="10" maxlength="128" autocomplete="current-password"></label><p class="err" id="err" role="alert"></p><button class="btn" id="go" type="submit">Sign in</button></form><p class="hint" style="text-align:center;margin-top:18px"><a class="lnk" href="#business">${icon('store', 18)}Register a restaurant</a></p></div>`;
+  const tab = (v) => { reg = v; $('#nf').hidden = !v; $('#nf input').required = v; $('#t1').classList.toggle('on', !v); $('#t2').classList.toggle('on', v); $('#go').textContent = v ? 'Create account' : 'Sign in'; $('#err').textContent = ''; };
+  $('#t1').onclick = () => tab(false); $('#t2').onclick = () => tab(true);
+  $('#auth').onsubmit = async (ev) => { ev.preventDefault(); const b = $('#go'); b.disabled = true; try { state.user = (await api(`/auth/${reg ? 'register' : 'login'}`, { method: 'POST', body: Object.fromEntries(new FormData(ev.target)) })).user; shell('account'); nextAfterAuth(); } catch (err) { $('#err').textContent = err.message; } finally { b.disabled = false; } };
+}
+
+/* ---------- orders ---------- */
+async function renderOrders() {
+  if (!state.user) { main.innerHTML = `<h1 class="page-title">Orders</h1><div class="empty">${icon('receipt', 44)}<h2>Sign in to see your orders</h2><a class="btn" href="#account">${icon('user', 18)}Sign in</a></div>`; return; }
+  main.innerHTML = '<div class="skel" style="margin-top:20px"></div>';
+  const { orders } = await api('/orders');
+  main.innerHTML = `<h1 class="page-title">Orders</h1><div class="olist">${orders.length ? orders.map((o) => `<div class="o rv"><div><span class="statebar ${o.status === 'CANCELLED' ? 'bad' : ''}">${h(stageLabel[o.stage] || o.stage)}</span><b>${h(o.restaurantName || 'Gather Kitchen')}</b><small>${h(o.items.map((i) => `${i.qty} × ${i.name}`).join(', '))}</small><br><small>${when(o.createdAt)} · ${money(o.totalMinor)}</small></div><a class="btn sm sec" href="#order/${o.orderId}">${icon('arrow', 18)}</a></div>`).join('') : `<div class="empty">${icon('receipt', 44)}<h2>No orders yet</h2><a class="btn" href="#home">${icon('pin', 18)}Places</a></div>`}</div>`;
+  reveal(main);
+}
 let mapsPromise;
-async function mapsReady(){if(!config.mapsKey)return false;if(window.google?.maps)return true;if(!mapsPromise)mapsPromise=new Promise(resolve=>{const s=document.createElement('script');s.src=`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(config.mapsKey)}&loading=async&callback=gatherMapReady`;s.async=true;window.gatherMapReady=()=>resolve(true);s.onerror=()=>resolve(false);document.head.append(s);setTimeout(()=>resolve(false),10000);});return mapsPromise;}
-async function mountMap(container,dropoff,driver){container.innerHTML=`<div class="map-message">${icon('pin')}<h3>Your delivery pin</h3><p>${e(dropoff.line||'Delivery destination')}</p><span class="hint">${Number(dropoff.lat).toFixed(4)}, ${Number(dropoff.lng).toFixed(4)}</span><p class="hint">${config.mapsKey?'Loading map…':'Map preview is unavailable. Your delivery details are saved.'}</p></div>`;if(!await mapsReady()){const hint=container.querySelector('.hint:last-child');if(hint)hint.textContent='Map preview is unavailable. Your delivery details are saved.';return null;}if(!container.isConnected)return null;container.innerHTML='';const map=new window.google.maps.Map(container,{center:{lat:dropoff.lat,lng:dropoff.lng},zoom:14,disableDefaultUI:true,zoomControl:true});new window.google.maps.Marker({map,position:dropoff,title:'Delivery destination'});let marker=null;if(Number.isFinite(driver?.lat)&&Number.isFinite(driver?.lng))marker=new window.google.maps.Marker({map,position:{lat:driver.lat,lng:driver.lng},title:driver.name,label:'D'});return{map,marker};}
-async function route(){clearInterval(poller);const raw=location.hash.slice(1)||'menu',page=raw.split('?')[0].split('/')[0];document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.dataset.page===page));try{if(page==='menu'||page==='menu-list')renderMenu();else if(page==='cart')renderCart();else if(page==='checkout')renderCheckout();else if(page==='account')renderAccount();else if(page==='orders')await renderOrders();else if(page==='order')await renderOrder(raw.split('/')[1]);else renderMenu();}catch(err){main.innerHTML=empty('Something needs a moment',err.message,'#menu','Back to menu');}window.scrollTo({top:0,behavior:'instant'});}
-async function init(){persist();loading();try{config=await api('/config');document.title=config.name;document.querySelector('.brand>span:last-child').firstChild.textContent=config.name.replace(/ Kitchen$/,'').toLowerCase();menu=(await api('/menu')).items;try{user=(await api('/me')).user;}catch{/* signed-out browsing */}await route();}catch(err){main.innerHTML=empty('The kitchen is not connected',err.message,'#menu','Try again');main.querySelector('a').onclick=ev=>{ev.preventDefault();init();};}}
+async function mapsReady() {
+  if (!state.config.mapsKey) return false; if (window.google?.maps) return true;
+  mapsPromise ||= new Promise((resolve) => { const s = document.createElement('script'); s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(state.config.mapsKey)}&loading=async&callback=gatherMapReady`; s.async = true; window.gatherMapReady = () => resolve(true); s.onerror = () => resolve(false); document.head.append(s); setTimeout(() => resolve(false), 10000); });
+  return mapsPromise;
+}
+window.gm_authFailure = () => $$('.map').forEach((c) => { c.innerHTML = `<div class="pinc">${icon('pin', 40)}</div>`; });
+async function mountMap(el, dropoff, driver) {
+  el.hidden = true;
+  if (!(await mapsReady()) || !el.isConnected) return null;
+  el.hidden = false;
+  el.innerHTML = '';
+  const map = new google.maps.Map(el, { center: { lat: dropoff.lat, lng: dropoff.lng }, zoom: 14, disableDefaultUI: true, zoomControl: true });
+  new google.maps.Marker({ map, position: dropoff, title: 'Delivery' });
+  const marker = Number.isFinite(driver?.lat) ? new google.maps.Marker({ map, position: { lat: driver.lat, lng: driver.lng }, label: 'D' }) : null;
+  return { map, marker };
+}
+async function renderOrder(id) {
+  main.innerHTML = '<div class="skel" style="margin-top:20px"></div>';
+  let last = null, mm = null;
+  const refresh = async () => {
+    const o = await api(`/orders/${encodeURIComponent(id)}`);
+    if (!location.hash.startsWith(`#order/${id}`)) return;
+    if (last !== o.stage) {
+      last = o.stage;
+      const bad = o.status === 'CANCELLED';
+      main.innerHTML = `<h1 class="page-title"><small>${h(o.restaurantName || 'Gather Kitchen')}</small>${h(o.stage === 'CONFIRMED' ? 'Order placed' : stageLabel[o.stage] || 'Order')}</h1><div class="two"><div>${receiptHtml({ lines: o.items.map((i) => ({ ...i })), total: o.totalMinor, stage: bad ? 'CONFIRMED' : o.stage, flat: true, head: `ORDER ${id.slice(0, 8).toUpperCase()}` })}<div class="panel" style="margin-top:18px"><div class="row"><span>${icon('pin', 16)}Delivering to</span><span style="text-align:right;max-width:60%">${h(o.address.line)}</span></div><div class="row"><span>${icon('bike', 16)}Partner</span><span>${h(o.driver?.name || '')}</span></div><div class="row"><span>${icon(o.payment?.method === 'cod' ? 'cash' : 'card', 16)}Payment</span><span>${h(o.payment?.label || '')}</span></div>${o.stage === 'CONFIRMED' ? `<button class="btn sec sm" id="cancel" style="margin-top:12px">${icon('x', 18)}Cancel order</button>` : ''}</div></div><div id="tmap" class="map"></div></div>`;
+      mm = await mountMap($('#tmap'), o.address, o.driver);
+      const cb = $('#cancel'); if (cb) cb.onclick = async () => { if (!confirm('Cancel this order?')) return; cb.disabled = true; try { await api(`/orders/${id}/cancel`, { method: 'POST', body: { reason: 'Changed my mind' } }); toast('Order cancelled'); last = null; await refresh(); } catch (err) { toast(err.message); cb.disabled = false; } };
+    } else if (mm?.map && Number.isFinite(o.driver?.lat)) { mm.marker ? mm.marker.setPosition({ lat: o.driver.lat, lng: o.driver.lng }) : (mm.marker = new google.maps.Marker({ map: mm.map, position: { lat: o.driver.lat, lng: o.driver.lng }, label: 'D' })); }
+  };
+  await refresh();
+  state.poller = setInterval(() => { if (!document.hidden) refresh().catch(() => toast('Could not refresh. Retrying.')); }, 5000);
+}
+
+/* ---------- restaurants: register + dashboard ---------- */
+const uploader = (name, label, ic, value, logo) => `<div class="upl" data-up="${name}"><div class="pv ${logo ? 'logo' : ''}" style="${value ? `background-image:url('${h(value)}')` : ''}">${value ? '' : icon(ic, 26)}</div><label class="btn sec" tabindex="0" for="f-${name}">${icon('upload', 18)}${label}</label><input id="f-${name}" type="file" accept="image/jpeg,image/png,image/webp"><input type="hidden" name="${name}" value="${h(value || '')}"></div>`;
+function bindUploads(root) {
+  $$('.upl', root).forEach((u) => {
+    const file = $('input[type=file]', u), hid = $('input[type=hidden]', u), pv = $('.pv', u);
+    file.onchange = async () => {
+      try { const data = await readImage(file.files[0], u.dataset.up === 'logo' ? 500 : 1100); hid.value = data; pv.style.backgroundImage = `url('${data}')`; pv.innerHTML = ''; }
+      catch (err) { toast(err.message); }
+    };
+  });
+}
+const restaurantFields = (r = {}) => `<h3 class="sub">${icon('store', 20)}Basics</h3><label class="fld"><span>Restaurant name</span><input name="name" required minlength="2" maxlength="80" value="${h(r.name || '')}"></label><label class="fld"><span>Cuisine <small class="opt">Optional</small></span><input name="cuisine" maxlength="90" value="${h((r.cuisine || []).join(', '))}"></label><div class="cols"><label class="fld"><span>Area</span><input name="area" required minlength="2" maxlength="60" value="${h(r.area || '')}"></label><label class="fld"><span>Prep minutes</span><input name="prepMinutes" type="number" min="5" max="120" required value="${h(r.prepMinutes || 25)}"></label></div><label class="fld"><span>About <small class="opt">Optional</small></span><textarea name="description" maxlength="280">${h(r.description || '')}</textarea></label><label class="chk"><input type="checkbox" name="veg" ${r.veg ? 'checked' : ''}><span>Pure veg</span></label><h3 class="sub">${icon('pin', 20)}Contact and location</h3><label class="fld"><span>Address</span><textarea name="address" required minlength="8" maxlength="300">${h(r.address || '')}</textarea></label><label class="fld"><span>Phone</span><input name="phone" type="tel" inputmode="tel" required pattern="[0-9+ \\x2d]{8,20}" value="${h(r.phone || '')}"></label>${geoBlock(r, 'Pin my location')}<h3 class="sub">${icon('image', 20)}Photos</h3>${uploader('image', 'Cover photo', 'image', r.image)}<div style="height:12px"></div>${uploader('logo', 'Logo', 'store', r.logo, true)}`;
+const readRestaurant = (form) => { const f = new FormData(form); return { name: f.get('name'), cuisine: String(f.get('cuisine') || '').split(',').map((s) => s.trim()).filter(Boolean), area: f.get('area'), prepMinutes: Number(f.get('prepMinutes') || 25), address: f.get('address'), phone: f.get('phone'), description: f.get('description'), lat: Number(f.get('lat')), lng: Number(f.get('lng')), veg: !!form.elements.veg?.checked, image: f.get('image') || undefined, logo: f.get('logo') || undefined }; };
+function renderBusiness() {
+  if (state.user?.role === 'business') { location.hash = 'business/dashboard'; return; }
+  const steps = ['You', 'Your place', 'Find you'];
+  const fld = (ic, label, inner) => `<label class="fld"><span>${ic ? icon(ic, 18) : ''}${label}</span>${inner}</label>`;
+  main.innerHTML = `<h1 class="page-title">Open your kitchen</h1><div class="wiz panel"><ol class="wsteps" id="ws">${steps.map((t, n) => `<li data-n="${n}"><b>${n + 1}</b><span>${t}</span></li>`).join('')}</ol><div class="wbar"><i id="wbar"></i></div>
+  <form id="bf" novalidate>
+  <section data-step="0">${fld('user', 'Your name', '<input name="owner" required minlength="2" maxlength="80" autocomplete="name">')}${fld('', 'Email', '<input name="email" type="email" required autocomplete="email" spellcheck="false">')}${fld('lock', 'Password', '<input name="password" type="password" required minlength="10" maxlength="128" autocomplete="new-password">')}</section>
+  <section data-step="1" hidden>${fld('store', 'Restaurant name', '<input name="name" required minlength="2" maxlength="80">')}${fld('grill', 'Cuisine', '<input name="cuisine" maxlength="90">')}${fld('pin', 'Area', '<input name="area" required minlength="2" maxlength="60">')}<label class="chk"><input type="checkbox" name="veg"><span>Pure veg</span></label></section>
+  <section data-step="2" hidden>${fld('home', 'Address', '<textarea name="address" required minlength="8" maxlength="300"></textarea>')}${fld('phone', 'Phone', '<input name="phone" type="tel" inputmode="tel" required pattern="[0-9+ \\x2d]{8,20}">')}${geoBlock({}, 'Pin my location')}</section>
+  <p class="err" id="berr" role="alert"></p>
+  <div class="wnav"><button type="button" class="btn sec" id="wback" hidden>${icon('back', 18)}Back</button><button class="btn" type="submit" id="wnext">Next${icon('arrow', 18)}</button></div></form></div>`;
+  const f = $('#bf'); bindLocate(f);
+  let step = 0;
+  const show = () => {
+    $$('section[data-step]', f).forEach((el) => { el.hidden = Number(el.dataset.step) !== step; });
+    $$('#ws li').forEach((li) => { const n = Number(li.dataset.n); li.className = n < step ? 'done' : n === step ? 'now' : ''; });
+    $('#wbar').style.width = `${((step + 1) / steps.length) * 100}%`;
+    $('#wback').hidden = step === 0;
+    $('#wnext').innerHTML = step === steps.length - 1 ? `${icon('store', 20)}Open my kitchen` : `Next${icon('arrow', 18)}`;
+    $('#berr').textContent = '';
+    const first = $('section:not([hidden]) input, section:not([hidden]) textarea', f); if (first && step > 0) first.focus({ preventScroll: true });
+  };
+  $('#wback').onclick = () => { step = Math.max(0, step - 1); show(); };
+  show();
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const cur = $(`section[data-step="${step}"]`, f);
+    for (const el of $$('input,textarea', cur)) { if (!el.checkValidity()) { el.reportValidity(); return; } }
+    if (step < steps.length - 1) { step += 1; show(); return; }
+    if (!hasPin(f)) { $('#berr').textContent = 'Tap "Pin my location" so customers and riders can find you.'; return; }
+    const b = $('#wnext'); b.disabled = true;
+    try { const fd = new FormData(f); state.user = (await api('/business/register', { method: 'POST', body: { name: fd.get('owner'), email: fd.get('email'), password: fd.get('password'), restaurant: readRestaurant(f) } })).user; shell('dashboard'); state.dash.tab = 'menu'; location.hash = 'business/dashboard'; }
+    catch (err) { $('#berr').textContent = err.message; b.disabled = false; }
+  };
+}
+async function renderDashboard() {
+  if (state.user?.role !== 'business') { location.hash = state.user ? 'home' : 'account'; return; }
+  const draw = async () => {
+    const tab = state.dash.tab;
+    const { restaurant: rest, items } = await api('/business/restaurant');
+    const tabs = [['orders', 'receipt', 'Orders'], ['menu', 'list', 'Menu'], ['listing', 'store', 'Listing']];
+    main.innerHTML = `<h1 class="page-title"><small>${h(rest.area)}</small>${h(rest.name)}</h1><div class="dash"><nav class="cats">${tabs.map(([k, ic, l]) => `<a href="#" data-tab="${k}" class="${tab === k ? 'on' : ''}">${icon(ic, 18)}${l}</a>`).join('')}<a href="#r/${h(rest._id)}">${icon('eye', 18)}View page</a></nav><div id="pane"></div></div>`;
+    $$('[data-tab]').forEach((a) => a.onclick = (ev) => { ev.preventDefault(); state.dash.tab = a.dataset.tab; draw(); });
+    const pane = $('#pane');
+    if (tab === 'orders') await drawOrders(pane, draw);
+    else if (tab === 'menu') drawMenu(pane, rest, items, draw);
+    else drawListing(pane, rest, draw);
+  };
+  await draw();
+  state.poller = setInterval(() => { if (!document.hidden && state.dash.tab === 'orders' && $('#pane') && !document.activeElement?.closest('#pane form')) drawOrders($('#pane'), null).catch(() => {}); }, 15000);
+}
+const NEXT = { CONFIRMED: ['PREPARING', 'Start cooking', 'pan'], PREPARING: ['READY', 'Ready', 'box'] };
+async function drawOrders(pane, draw) {
+  const { orders } = await api('/business/orders');
+  const live = orders.filter((o) => !['DELIVERED', 'CANCELLED'].includes(o.stage));
+  pane.innerHTML = live.length ? live.map((o) => `<div class="ticket"><div class="tp"><span>${icon('receipt', 16)} ${o.orderId.slice(0, 8).toUpperCase()}</span><span class="statebar live">${h(stageLabel[o.stage] || o.stage)}</span></div><b>${h(o.customerName)}</b>${o.items.map((i) => `<div class="l"><span>${i.qty} × ${h(i.name)}</span><b>${money(i.qty * i.unitMinor)}</b></div>`).join('')}<div class="l" style="border:0"><b>Total</b><b>${money(o.totalMinor)}</b></div>${NEXT[o.stage] ? `<button class="bt" data-adv="${o.orderId}" data-next="${NEXT[o.stage][0]}">${icon(NEXT[o.stage][2], 18)}${NEXT[o.stage][1]}</button>` : ''}</div>`).join('') : `<div class="empty">${icon('receipt', 44)}</div>`;
+  $$('[data-adv]', pane).forEach((b) => b.onclick = async () => { b.disabled = true; try { await api(`/operator/orders/${b.dataset.adv}/advance`, { method: 'POST', body: { stage: b.dataset.next } }); toast('Updated'); await drawOrders(pane, draw); } catch (err) { toast(err.message); b.disabled = false; } });
+}
+function itemForm(i = {}) {
+  return `<form id="itf"><label class="fld"><span>${icon('edit', 18)}Name</span><input name="name" required minlength="2" maxlength="80" value="${h(i.name || '')}"></label><div class="cols"><label class="fld"><span>${icon('cash', 18)}Price (₹)</span><input name="price" type="number" min="1" max="100000" step="1" required value="${i.basePrice ? i.basePrice / 100 : ''}"></label><label class="fld"><span>${icon('list', 18)}Section</span><input name="category" required minlength="2" maxlength="40" value="${h(i.category || '')}"></label></div><label class="fld"><span>${icon('edit', 18)}Description</span><textarea name="description" maxlength="200">${h(i.description || '')}</textarea></label><label class="fld"><span>${icon('leaf', 18)}Type</span><select name="diet"><option value="veg" ${(i.tags || []).includes('veg') ? 'selected' : ''}>Veg</option><option value="non-veg" ${(i.tags || []).includes('non-veg') ? 'selected' : ''}>Non-veg</option><option value="egg" ${(i.tags || []).includes('egg') ? 'selected' : ''}>Egg</option></select></label>${uploader('image', 'Photo', 'image', i.image)}<p class="err" id="ierr" role="alert"></p><div class="mb"><button class="btn" type="submit">${icon('check', 18)}Save</button></div></form>`;
+}
+function openItemModal(item, done) {
+  openModal(`<h2>${item?._id ? 'Edit item' : 'New item'}</h2>${itemForm(item || {})}`);
+  const f = $('#itf', modal); bindUploads(f);
+  f.onsubmit = async (ev) => {
+    ev.preventDefault(); const fd = new FormData(f), b = f.querySelector('[type=submit]'); b.disabled = true;
+    const body = { name: fd.get('name'), basePrice: Math.round(Number(fd.get('price')) * 100), category: fd.get('category'), description: fd.get('description'), tags: [fd.get('diet')], image: fd.get('image'), available: item?.available !== false };
+    try { await api(item?._id ? `/business/items/${encodeURIComponent(item._id)}` : '/business/items', { method: item?._id ? 'PUT' : 'POST', body }); modal.close(); done(); }
+    catch (err) { $('#ierr', modal).textContent = err.message; b.disabled = false; }
+  };
+}
+function drawMenu(pane, rest, items, draw) {
+  pane.innerHTML = `<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="font-size:22px">${icon('list', 22)} Menu</h3><button class="btn sm" id="new">${icon('plus', 18)}Add item</button></div>${items.length ? items.map((i) => `<div class="mi">${(i.tags || []).includes('non-veg') ? vegMark(false) : vegMark(true)}<div class="nm"><b>${h(i.name)}</b><small>${h(itemCat(i))} · ${money(i.basePrice ?? 0)}</small></div><div class="acts"><button class="ib" data-av="${h(i._id)}" aria-label="${i.available === false ? 'Mark available' : 'Mark unavailable'}">${icon(i.available === false ? 'eye' : 'check', 18)}</button><button class="ib" data-ed="${h(i._id)}" aria-label="Edit">${icon('edit', 18)}</button><button class="ib del" data-rm="${h(i._id)}" aria-label="Remove">${icon('trash', 18)}</button></div></div>`).join('') : `<ul class="todo"><li class="done">${icon('check', 18)}Register your restaurant</li><li>${icon('plus', 18)}Add your first dish</li><li class="${rest.image ? 'done' : ''}">${icon(rest.image ? 'check' : 'image', 18)}Add a cover photo in Listing</li></ul>`}</div>`;
+  $('#new').onclick = () => openItemModal(null, draw);
+  $$('[data-ed]', pane).forEach((b) => b.onclick = () => openItemModal(items.find((i) => i._id === b.dataset.ed), draw));
+  $$('[data-av]', pane).forEach((b) => b.onclick = async () => { const i = items.find((x) => x._id === b.dataset.av); try { await api(`/business/items/${encodeURIComponent(i._id)}`, { method: 'PUT', body: { ...i, available: i.available === false } }); draw(); } catch (err) { toast(err.message); } });
+  $$('[data-rm]', pane).forEach((b) => b.onclick = async () => { if (!confirm('Remove this item?')) return; try { await api(`/business/items/${encodeURIComponent(b.dataset.rm)}`, { method: 'DELETE', body: {} }); draw(); } catch (err) { toast(err.message); } });
+}
+function drawListing(pane, rest, draw) {
+  pane.innerHTML = `<form class="panel" id="lf">${restaurantFields(rest)}<p class="err" id="lerr" role="alert"></p><button class="btn" type="submit">${icon('check', 18)}Save</button></form>`;
+  const f = $('#lf'); bindLocate(f); bindUploads(f);
+  f.onsubmit = async (ev) => { ev.preventDefault(); const b = f.querySelector('[type=submit]'); b.disabled = true; try { await api('/business/restaurant', { method: 'PUT', body: readRestaurant(f) }); toast('Saved'); draw(); } catch (err) { $('#lerr').textContent = err.message; b.disabled = false; } };
+}
+
+/* ---------- router ---------- */
+async function route() {
+  clearInterval(state.poller);
+  const raw = location.hash.slice(1) || 'home', parts = raw.split('?')[0].split('/'), page = parts[0];
+  const key = { home: 'home', r: 'home', orders: 'orders', order: 'orders', account: 'account', business: parts[1] === 'dashboard' ? 'dashboard' : 'business', cart: 'cart', checkout: 'cart' }[page] || 'home';
+  shell(key);
+  if (modal.open) modal.close();
+  try {
+    if (page === 'r') await renderRestaurant(decodeURIComponent(parts[1] || ''));
+    else if (page === 'cart') renderCart();
+    else if (page === 'checkout') renderCheckout();
+    else if (page === 'account') renderAccount();
+    else if (page === 'orders') await renderOrders();
+    else if (page === 'order') await renderOrder(parts[1]);
+    else if (page === 'business') parts[1] === 'dashboard' ? await renderDashboard() : renderBusiness();
+    else await renderHome();
+  } catch (err) {
+    main.innerHTML = `<div class="empty">${icon('clock', 44)}<h2>${h(err.message)}</h2><a class="btn" href="#home">${icon('pin', 18)}Places</a></div>`;
+  }
+  scrollTo({ top: 0, behavior: 'instant' });
+  reveal(main);
+}
+addEventListener('hashchange', route);
+addEventListener('storage', (ev) => { if (ev.key === 'gather-cart') { state.cart = read('gather-cart', []); persist(); } if (ev.key === 'gather-logout') { state.user = null; route(); } });
+
+async function init() {
+  persist();
+  main.innerHTML = '<div class="skel" style="margin-top:30px"></div>';
+  try {
+    state.config = await api('/config');
+    document.title = 'gather';
+    state.restaurants = (await api('/restaurants')).restaurants;
+    try { state.user = (await api('/me')).user; } catch { /* browsing signed out */ }
+    await route();
+  } catch (err) {
+    main.innerHTML = `<div class="empty">${icon('clock', 44)}<h2>${h(err.message)}</h2><button class="btn" id="retry">${icon('arrow', 18)}Retry</button></div>`;
+    $('#retry').onclick = init;
+  }
+}
 init();

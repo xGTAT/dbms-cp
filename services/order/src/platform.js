@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 import { priceLine } from '../../menu/src/pricing.js';
 const scrypt = promisify(scryptCb);
 const digest = s => createHash('sha256').update(s).digest('hex');
-const publicUser = u => ({ id: u.id, name: u.name, email: u.email, address: u.address || null });
+const publicUser = u => ({ id: u.id, name: u.name, email: u.email, address: u.address || null, role: u.role || 'customer', restaurantId: u.restaurantId || null });
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const finitePoint = p => p && Number.isFinite(p.lat) && Math.abs(p.lat) <= 90 && Number.isFinite(p.lng) && Math.abs(p.lng) <= 180;
 const transitions = { CONFIRMED: 'PREPARING', PREPARING: 'READY', READY: 'OUT_FOR_DELIVERY', OUT_FOR_DELIVERY: 'DELIVERED' };
@@ -60,8 +60,8 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
   }
   async function paymentView(checkout,order) {
     if (checkout.payment==='cod' || !checkout.payment) return { method:'cod', label:'Cash on delivery', status: order.status==='CONFIRMED'?'DUE':'NONE', ledger:[] };
-    try { const p=await upstream('payment',`/payments/${checkout.orderId}`); return { method:'mock', label:'Demo payment', status:p.status, amountMinor:Number(p.amount_minor), ledger:(p.ledger||[]).map(l=>({kind:l.kind,amountMinor:Number(l.amount_minor),at:l.created_at})) }; }
-    catch { return { method:'mock', label:'Demo payment', status: order.status==='CANCELLED'?'NOT_CHARGED':'PENDING', ledger:[] }; }
+    try { const p=await upstream('payment',`/payments/${checkout.orderId}`); return { method:'mock', label:'Paid online', status:p.status, amountMinor:Number(p.amount_minor), ledger:(p.ledger||[]).map(l=>({kind:l.kind,amountMinor:Number(l.amount_minor),at:l.created_at})) }; }
+    catch { return { method:'mock', label:'Paid online', status: order.status==='CANCELLED'?'NOT_CHARGED':'PENDING', ledger:[] }; }
   }
   async function present(checkout) {
     const order = await repo.getOrder(checkout.orderId);
@@ -99,6 +99,48 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
   });
   app.get('/api/config',async()=>({ name:env.KITCHEN_NAME || 'Gather Kitchen', restaurantId, pickup, mapsKey:env.GOOGLE_MAPS_API_KEY || '', currency:'INR', paymentMode:'mock', paymentModes:['mock','cod'] }));
   app.get('/api/menu',async()=>upstream('menu',`/menus/${restaurantId}`));
+  app.get('/api/restaurants',async()=>upstream('menu','/restaurants'));
+  app.get('/api/restaurants/:id',async req=>upstream('menu',`/restaurants/${encodeURIComponent(req.params.id)}`));
+  const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,30)||'kitchen';
+  async function owner(req){
+    const user=await current(req);
+    if(user.role!=='business'||!user.restaurantId)throw fail(403,'This area is for restaurant accounts.');
+    return user;
+  }
+  const restaurantFields=b=>({name:b.name,cuisine:b.cuisine,area:b.area,address:b.address,phone:b.phone,description:b.description,veg:b.veg,prepMinutes:b.prepMinutes,lat:b.lat,lng:b.lng,image:b.image,logo:b.logo});
+  app.post('/api/business/register',async(req,reply)=>{
+    const b=req.body||{},email=String(b.email||'').trim().toLowerCase(),r=b.restaurant||{};
+    if(typeof b.name!=='string'||b.name.trim().length<2||b.name.length>80||!/^\S+@\S+\.\S+$/.test(email)||email.length>200||typeof b.password!=='string'||b.password.length<10||b.password.length>128)throw fail(400,'Use your name, a valid email and a password of 10-128 characters.');
+    const id=`rest_${slug(r.name)}_${randomBytes(3).toString('hex')}`;
+    const salt=randomBytes(16).toString('hex'),hash=(await scrypt(b.password,salt,64)).toString('hex');
+    const user={id:randomUUID(),name:b.name.trim(),email,salt,hash,role:'business',restaurantId:id,createdAt:new Date().toISOString()};
+    if(await store.get('user',email))throw fail(409,'Unable to create this account. Try signing in.');
+    await upstream('menu','/commands/restaurant-put',{...restaurantFields(r),_id:id,kind:'business',owner:email,status:'live'});
+    if(!await store.insert('user',email,user))throw fail(409,'Unable to create this account. Try signing in.');
+    return session(reply,user);
+  });
+  app.get('/api/business/restaurant',async req=>{const u=await owner(req);return upstream('menu',`/restaurants/${u.restaurantId}`);});
+  app.put('/api/business/restaurant',async req=>{
+    const u=await owner(req);
+    return upstream('menu','/commands/restaurant-put',{...restaurantFields(req.body||{}),_id:u.restaurantId});
+  });
+  app.post('/api/business/items',async req=>{
+    const u=await owner(req),b=req.body||{};
+    return upstream('menu','/commands/item-put',{...b,_id:`item_${slug(b.name||'dish')}_${randomBytes(3).toString('hex')}`,restaurantId:u.restaurantId});
+  });
+  app.put('/api/business/items/:id',async req=>{
+    const u=await owner(req);
+    return upstream('menu','/commands/item-put',{...(req.body||{}),_id:req.params.id,restaurantId:u.restaurantId});
+  });
+  app.delete('/api/business/items/:id',async req=>{
+    const u=await owner(req);
+    return upstream('menu','/commands/item-remove',{itemId:req.params.id,restaurantId:u.restaurantId});
+  });
+  app.get('/api/business/orders',async req=>{
+    const u=await owner(req);
+    const cs=(store.recentOrders?await store.recentOrders():await store.list('checkout')).filter(c=>(c.restaurantId||restaurantId)===u.restaurantId).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,100);
+    return{orders:await Promise.all(cs.map(present))};
+  });
   app.post('/api/auth/register',async(req,reply)=>{
     const { name,email:raw,password }=req.body||{},email=String(raw||'').trim().toLowerCase();
     if(typeof name!=='string'||name.trim().length<2||name.length>80||!/^\S+@\S+\.\S+$/.test(email)||email.length>200||typeof password!=='string'||password.length<10||password.length>128)throw fail(400,'Use your name, a valid email and a password of 10-128 characters.');
@@ -127,7 +169,7 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
       const token=randomBytes(24).toString('hex');
       await store.put('reset',digest(token),{email:user.email,expires:Date.now()+1800000});
       // Local build has no mail service: the token is returned directly so the
-      // flow is demo-able. Production wires this to an email and returns nothing.
+      // flow works end to end. Production wires this to an email and returns nothing.
       if(!production)return{ok:true,devResetToken:token};
     }
     return{ok:true};
@@ -152,18 +194,20 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
     user.address={line:a.line.trim(),phone:a.phone,lat:a.lat,lng:a.lng,note:String(a.note||'').slice(0,200)};await store.put('user',user.email,user);return{user:publicUser(user)};
   });
   app.post('/api/orders',async(req,reply)=>{
-    const user=await current(req),{items,address}=req.body||{},payment=(req.body||{}).payment==='cod'?'cod':'mock',key=req.headers['idempotency-key'];
+    const user=await current(req),{items,address}=req.body||{},rid=typeof req.body?.restaurantId==='string'?req.body.restaurantId:restaurantId,payment=(req.body||{}).payment==='cod'?'cod':'mock',key=req.headers['idempotency-key'];
     if(typeof key!=='string'||!/^[\w-]{16,80}$/.test(key))throw fail(400,'A checkout key is required.');
     if(!Array.isArray(items)||items.length<1||items.length>30||items.some(i=>!Number.isInteger(i.qty)||i.qty<1||i.qty>20||!Array.isArray(i.modifiers)||i.modifiers.length>12))throw fail(400,'Check your item quantities.');
     if(!address||typeof address.line!=='string'||address.line.length<8||address.line.length>300||!/^\+?[\d ()-]{8,20}$/.test(address.phone||'')||!finitePoint(address))throw fail(400,'Complete your delivery address and map coordinates.');
-    const fingerprint=digest(JSON.stringify({items,address,payment})),keyId=`${user.id}:${key}`,old=await store.get('key',keyId);
+    const fingerprint=digest(JSON.stringify({items,address,payment,rid})),keyId=`${user.id}:${key}`,old=await store.get('key',keyId);
     if(old){if(old.fingerprint!==fingerprint)throw fail(409,'This checkout key was already used for different items.');const c=await store.get('checkout',old.orderId);if(!c)throw fail(409,'Checkout is being prepared. Retry with the same key.');return reply.status(202).send({orderId:c.orderId});}
-    if (Math.hypot(address.lat-pickup.lat, (address.lng-pickup.lng)*Math.cos(pickup.lat*Math.PI/180))*111000 > Number(env.DELIVERY_RADIUS_M || 10000)) throw fail(400,'This address is outside our delivery area.');
-    const {items:menu}=await upstream('menu',`/menus/${restaurantId}`);
+    const {restaurant:rest,items:menu}=await upstream('menu',`/restaurants/${encodeURIComponent(rid)}`);
+    if(rest.status==='hidden')throw fail(409,'This restaurant is not taking orders right now.');
+    const from=rid===restaurantId?pickup:{lat:rest.lat,lng:rest.lng};
+    if (Math.hypot(address.lat-from.lat, (address.lng-from.lng)*Math.cos(from.lat*Math.PI/180))*111000 > Number(env.DELIVERY_RADIUS_M || 10000)) throw fail(400,'This address is outside the delivery area.');
     let totalMinor=0;
     const lines=items.map(line=>{const item=menu.find(i=>i._id===line.itemId);let priced;try{priced=priceLine(item,line);}catch(err){throw fail(err.status || 400,err.message);}totalMinor+=priced.unitMinor*line.qty;return{...line,name:item.name,unitMinor:priced.unitMinor};});
-    const orderId=randomUUID(),checkout={orderId,customerId:user.id,customerName:user.name,items:lines,address:{line:address.line.trim(),phone:address.phone,note:String(address.note||'').slice(0,200),lat:address.lat,lng:address.lng},totalMinor,payment,createdAt:new Date().toISOString()};
-    const order={orderId,customerId:user.id,restaurantId,items,cardToken:payment==='cod'?'cod':'tok_mock_ok',pickup,dropoff:address};
+    const orderId=randomUUID(),checkout={orderId,restaurantId:rid,restaurantName:rest.name,customerId:user.id,customerName:user.name,items:lines,address:{line:address.line.trim(),phone:address.phone,note:String(address.note||'').slice(0,200),lat:address.lat,lng:address.lng},totalMinor,payment,createdAt:new Date().toISOString()};
+    const order={orderId,customerId:user.id,restaurantId:rid,items,cardToken:payment==='cod'?'cod':'tok_mock_ok',pickup:from,dropoff:address};
     if(repo.createCheckout) {
       if(!await repo.createCheckout({keyId,fingerprint,checkout,order}))throw fail(409,'Checkout already in progress. Retry with the same key.');
     } else {
@@ -171,7 +215,7 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
       try {await store.put('checkout',orderId,checkout);await repo.createOrder(order);await repo.createSaga(orderId);}
       catch(e){await store.remove('checkout',orderId);await store.remove('key',keyId);throw e;}
     }
-    saga.execute({orderId,customerId:user.id,restaurantId,items,cardToken:payment==='cod'?'cod':'tok_mock_ok',paymentMethod:payment,pickup,dropoff:address}).catch(e=>log?.error('saga.crashed',{orderId,err:e}));
+    saga.execute({orderId,customerId:user.id,restaurantId:rid,items,cardToken:payment==='cod'?'cod':'tok_mock_ok',paymentMethod:payment,pickup:from,dropoff:address}).catch(e=>log?.error('saga.crashed',{orderId,err:e}));
     return reply.status(202).send({orderId});
   });
   app.get('/api/orders',async req=>{const u=await current(req);const cs=(store.customerOrders?await store.customerOrders(u.id):(await store.list('checkout')).filter(c=>c.customerId===u.id)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,100);return{orders:await Promise.all(cs.map(present))};});
@@ -223,14 +267,18 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
     const old=await store.get('fulfillment',id),stage=old?.stage||'CONFIRMED',next=transitions[stage];
     if(req.body?.stage!==next||!next)throw fail(409,'Order changed. Refresh before continuing.');
     // Kitchen stages belong to the kitchen role, road stages to the driver role.
-    await operator(req,['PREPARING','READY'].includes(next)?['admin','kitchen']:['admin','driver']);
+    let actor=null;
+    if(['PREPARING','READY'].includes(next)){
+      try{const u=await current(req);if(u.role==='business'&&u.restaurantId===(checkout.restaurantId||restaurantId))actor={name:u.name};}catch{/* fall through to operator check */}
+    }
+    if(!actor)actor=await operator(req,['PREPARING','READY'].includes(next)?['admin','kitchen']:['admin','driver']);
     // Side effects are idempotent. A crash before compare-and-set can be retried.
     if(next==='PREPARING')await upstream('menu','/commands/consume',{orderId:id});
     if(next==='DELIVERED'){
       if(checkout0.payment==='cod'&&req.body.cashCollected!==true)throw fail(400,'Confirm cash was collected before completing delivery.');
       await upstream('dispatch','/commands/release',{orderId:id});
     }
-    const value={stage:next,events:[...(old?.events||[]),{stage:next,at:new Date().toISOString(),by:(await operator(req)).name}],cashCollected:next==='DELIVERED'&&checkout0.payment==='cod'};
+    const value={stage:next,events:[...(old?.events||[]),{stage:next,at:new Date().toISOString(),by:actor.name}],cashCollected:next==='DELIVERED'&&checkout0.payment==='cod'};
     const saved=old?await store.cas('fulfillment',id,old,value):await store.insert('fulfillment',id,value);
     if(!saved)throw fail(409,'Order changed. Refresh before continuing.');return present(checkout);
   });

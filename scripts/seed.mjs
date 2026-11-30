@@ -2,7 +2,7 @@
 import { randomBytes, scrypt as scryptCb } from 'node:crypto';
 import { promisify } from 'node:util';
 import { connectMongo } from '../services/menu/src/repo.mongo.js';
-import { menuItems, stockLevels, drivers } from '../services/menu/src/seed-data.js';
+import { menuItems, allMenuItems, stockLevels, drivers, restaurants } from '../services/menu/src/seed-data.js';
 import { connectPg } from '../services/dispatch/src/repo.pg.js';
 import { connectPlatformStore } from '../services/order/src/platform-store.js';
 const scrypt = promisify(scryptCb);
@@ -11,6 +11,8 @@ const menu=await connectMongo(process.env.MONGODB_URI || 'mongodb://localhost:27
 try {
   if ((await menu.getMenu('rest_42')).length) console.log('Menu already exists; left unchanged.');
   else { await menu.seed({menuItems,stockLevels}); console.log(`Catalog inserted: ${menuItems.length} items, ${stockLevels.length} stock rows.`); }
+  for (const r of restaurants) if (!(await menu.getRestaurant(r._id))) await menu.putRestaurant(r);
+  for (const it of allMenuItems()) if (!(await menu.getItem(it._id))) await menu.putItem(it);
 } finally { await menu.close(); }
 
 const dispatch=await connectPg(process.env);

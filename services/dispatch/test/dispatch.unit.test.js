@@ -29,7 +29,7 @@ describe('dispatch repo', () => {
   it('throws NO_DRIVER when nobody is in range (saga case A trigger)', async () => {
     await repo.assignDriver({ orderId: 'o1', pickup: PICKUP });
     await repo.assignDriver({ orderId: 'o2', pickup: PICKUP });
-    await expect(repo.assignDriver({ orderId: 'o3', pickup: PICKUP }))
+    await expect(repo.assignDriver({ orderId: 'o3', pickup: PICKUP, radiusM: 5000 }))
       .rejects.toMatchObject({ code: 'NO_DRIVER', status: 409 });
   });
 
