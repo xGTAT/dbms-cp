@@ -41,6 +41,9 @@ const P = {
   list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
   tag: '<path d="M3 12V4h8l10 10-8 8L3 12Z"/><circle cx="7.5" cy="8.5" r="1.2"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c.8-4.5 3.5-6.5 7-6.5s6.2 2 7 6.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14c2.2.6 3.6 2.6 4 6"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  share: '<path d="M12 15V3m-4 4 4-4 4 4M5 12v8h14v-8"/>',
   eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
 };
 export const icon = (n, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.bag}</svg>`;

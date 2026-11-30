@@ -6,7 +6,7 @@ const state = {
   config: {}, user: null, restaurants: [],
   cart: read('gather-cart', []), checkoutKey: null,
   filter: { cat: 'All', veg: false, open: false, q: '' },
-  rest: null, poller: null, dash: { tab: 'orders' },
+  rest: null, queues: {}, poller: null, dash: { tab: 'orders' },
 };
 state.cart = Array.isArray(state.cart) ? state.cart.filter((l) => l && typeof l.itemId === 'string' && typeof l.restaurantId === 'string' && Number.isInteger(l.qty) && l.qty > 0 && l.qty <= 20 && Number.isFinite(l.unitMinor) && Array.isArray(l.modifiers)) : [];
 
@@ -72,6 +72,12 @@ function receiptHtml({ lines, total, stage, flat = false, head }) {
   return `<div class="rc ${flat ? 'flat' : ''}"><div class="h"><span>${icon('receipt', 16)} ${h(head || 'RECEIPT')}</span></div>${lines.length ? lines.map((l) => `<div class="r"><span>${l.veg === undefined ? '' : vegMark(l.veg)}${l.qty} × ${h(l.name)}</span><b>${money(l.qty * l.unitMinor)}</b></div>`).join('') : `<div class="r" style="justify-content:center;color:var(--mut);padding:26px 0">${icon('bag', 26)}</div>`}<div class="tot"><span>Total</span><span>${money(total)}</span></div>${railHtml(stage)}</div>`;
 }
 
+/* ---------- kitchen queue ---------- */
+const modLabel = (items, itemId, m) => { const it = (items || []).find((i) => i._id === itemId); const g = (it?.modifierGroups || []).find((x) => x.name === m.group); const o = g?.options.find((x) => x.id === m.optionId); const size = it?.sizes?.find((z) => String(z.ml) === m.optionId); return o ? o.label : size ? `${size.ml} ml` : String(m.optionId).replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase()); };
+const queueOf = (id) => state.queues[id] || null;
+const queueText = (q) => !q ? '' : q.ahead === 0 ? 'No wait' : `${q.ahead} ${q.ahead === 1 ? 'order' : 'orders'} ahead`;
+async function loadQueues() { try { state.queues = (await api('/queues')).queues || {}; } catch { /* the queue line is simply left out */ } }
+
 /* ---------- home ---------- */
 function matches(r) {
   const f = state.filter, c = CATS.find((x) => x[1] === f.cat);
@@ -88,7 +94,7 @@ function tileFor(r) {
   return `<div class="ph tile" aria-hidden="true">${h(r.name.trim()[0] || 'g').toUpperCase()}</div>`;
 }
 function cardHtml(r) {
-  return `<a href="#r/${h(r._id)}" class="card rv"><div class="phw">${tileFor(r)}</div><span class="ic2">${icon(cuisineIcon(r), 20)}${h((r.cuisine || [])[0] || 'Kitchen')}</span>${orderable(r) ? '' : `<span class="soon">${icon('clock', 16)}Soon</span>`}<div class="bd"><div><h3>${h(r.name)}</h3><div class="meta"><span>${icon('pin', 16)}${h(r.area)}</span>${r.prepMinutes ? `<span>${icon('clock', 16)}${r.prepMinutes} min</span>` : ''}<span>${vegMark(r.veg)}</span></div></div><span class="go">${icon('arrow', 20)}</span></div></a>`;
+  return `<a href="#r/${h(r._id)}" class="card rv"><div class="phw">${tileFor(r)}</div><span class="ic2">${icon(cuisineIcon(r), 20)}${h((r.cuisine || [])[0] || 'Kitchen')}</span>${orderable(r) ? '' : `<span class="soon">${icon('clock', 16)}Soon</span>`}<div class="bd"><div><h3>${h(r.name)}</h3><div class="meta"><span>${icon('pin', 16)}${h(r.area)}</span>${(() => { const q = queueOf(r._id); return q ? `<span>${icon('clock', 16)}${q.etaMin} min</span>${orderable(r) ? `<span class="qn ${q.ahead ? 'busy' : ''}">${icon('receipt', 16)}${q.ahead ? `${q.ahead} ahead` : 'No wait'}</span>` : ''}` : r.prepMinutes ? `<span>${icon('clock', 16)}${r.prepMinutes} min</span>` : ''; })()}<span>${vegMark(r.veg)}</span></div></div><span class="go">${icon('arrow', 20)}</span></div></a>`;
 }
 function ffHtml(r) {
   return `<a href="#r/${h(r._id)}" class="ffc rv"><div class="lg"><img src="${h(r.logo)}" alt="" loading="lazy"></div><span>${h(r.name)}<small>${h((r.cuisine || [])[0] || '')}</small></span></a>`;
@@ -101,6 +107,7 @@ function renderResults() {
   reveal(main);
 }
 async function renderHome() {
+  await loadQueues();
   const cr = cartRest();
   main.innerHTML = `<div class="hero-glow"></div><section class="hero"><h1 class="big">Eat <em>Pune.</em></h1>${receiptHtml({ lines: state.cart, total: cartTotal(), stage: 'CONFIRMED', head: cr ? cr.name.toUpperCase() : 'YOUR ORDER' })}</section>
   <div class="filters" id="filters"><div class="chips" role="group" aria-label="Categories">${CATS.map(([ic, l]) => `<button class="chip ${state.filter.cat === l ? 'on' : ''}" data-cat="${l}" aria-pressed="${state.filter.cat === l}">${icon(ic, 18)}${l}</button>`).join('')}</div>
@@ -140,7 +147,7 @@ async function loadAgain() {
 /* ---------- restaurant ---------- */
 function cartPanelHtml(rest) {
   const mine = state.cart.filter((l) => l.restaurantId === rest._id), total = mine.reduce((n, l) => n + l.qty * l.unitMinor, 0);
-  return `<h3>${icon('bag', 22)}Cart${mine.length ? `<span class="tag" style="margin-left:auto">${mine.reduce((n, l) => n + l.qty, 0)}</span>` : ''}</h3>${mine.length ? mine.map((l) => `<div class="cl"><span class="nm">${vegMark(l.veg)}<span>${h(l.name)}${l.modifiers.length ? `<br><small class="hint">${h(l.modifiers.map((m) => m.optionId).join(', '))}</small>` : ''}</span></span><div class="step"><button data-sig='${h(l.signature)}' data-d="-1" aria-label="Fewer ${h(l.name)}">${icon('minus', 16)}</button><b>${l.qty}</b><button data-sig='${h(l.signature)}' data-d="1" aria-label="More ${h(l.name)}">${icon('plus', 16)}</button></div><b>${money(l.qty * l.unitMinor)}</b></div>`).join('') + `<div class="row"><span>${icon('tag', 16)}Items</span><span>${money(total)}</span></div><div class="row"><span>${icon('bike', 16)}Delivery</span><span>Included</span></div><div class="row t"><span>To pay</span><span>${money(total)}</span></div><a class="btn" href="${state.user ? '#checkout' : '#account?next=checkout'}">Checkout ${icon('arrow', 20)}</a>` : `<div class="empty">${icon('bag', 36)}<h2>No orders yet</h2></div>`}`;
+  return `<h3>${icon('bag', 22)}Cart${mine.length ? `<span class="tag" style="margin-left:auto">${mine.reduce((n, l) => n + l.qty, 0)}</span>` : ''}</h3>${mine.length ? mine.map((l) => `<div class="cl"><span class="nm">${vegMark(l.veg)}<span>${h(l.name)}${l.modifiers.length ? `<br><small class="hint">${h(l.modifiers.map((m) => modLabel(state.rest?.items, l.itemId, m)).join(', '))}</small>` : ''}</span></span><div class="step"><button data-sig='${h(l.signature)}' data-d="-1" aria-label="Fewer ${h(l.name)}">${icon('minus', 16)}</button><b>${l.qty}</b><button data-sig='${h(l.signature)}' data-d="1" aria-label="More ${h(l.name)}">${icon('plus', 16)}</button></div><b>${money(l.qty * l.unitMinor)}</b></div>`).join('') + `<div class="row"><span>${icon('tag', 16)}Items</span><span>${money(total)}</span></div><div class="row"><span>${icon('bike', 16)}Delivery</span><span>Included</span></div><div class="row t"><span>To pay</span><span>${money(total)}</span></div><a class="btn" href="${state.user ? '#checkout' : '#account?next=checkout'}">Checkout ${icon('arrow', 20)}</a>` : `<div class="empty">${icon('bag', 36)}<h2>No orders yet</h2></div>`}`;
 }
 function bindSteppers(root, after) {
   $$('[data-sig]', root).forEach((b) => b.onclick = () => {
@@ -161,12 +168,17 @@ function restaurantBody(rest, items) {
 }
 async function renderRestaurant(id) {
   main.innerHTML = '<div class="skel" style="margin-top:20px"></div>';
-  const { restaurant: rest, items } = await api(`/restaurants/${encodeURIComponent(id)}`);
+  const [{ restaurant: rest, items }] = await Promise.all([api(`/restaurants/${encodeURIComponent(id)}`), loadQueues()]);
   state.rest = { rest, items };
-  const cover = rest.image ? `<div class="cover" style="background-image:url('${h(rest.image)}')">` : `<div class="cover plain">${rest.logo ? `<div class="logo-tile"><img src="${h(rest.logo)}" alt="${h(rest.name)} logo"></div>` : ''}`;
+  const cover = rest.image ? `<div class="cover" style="background-image:url('${h(rest.image)}')">` : `<div class="cover plain ${rest.logo ? '' : 'bare'}">${rest.logo ? `<div class="logo-tile"><img src="${h(rest.logo)}" alt="${h(rest.name)} logo"></div>` : `<span class="mk bigmk" aria-hidden="true">g.</span>`}`;
   const body = items.length ? restaurantBody(rest, items) : `<div class="panel" style="margin-top:26px;display:flex;gap:20px;align-items:center;flex-wrap:wrap"><span class="tile-ic" style="color:var(--g)">${icon('clock', 34)}</span><div style="flex:1;min-width:220px"><h3 style="font-size:22px;letter-spacing:-.03em">Ordering opens soon</h3><p class="hint">This restaurant has not published a menu yet.</p></div><a class="btn sm" href="#business">${icon('store', 18)}Own this place</a></div>`;
-  main.innerHTML = `<div style="margin-top:18px"><a class="lnk" href="#home">${icon('back', 18)}Places</a></div>${cover}<div class="t"><h1>${h(rest.name)}</h1><div class="m"><span>${icon('pin', 16)}${h(rest.area)}</span>${rest.prepMinutes ? `<span>${icon('clock', 16)}${rest.prepMinutes} min</span>` : ''}<span>${vegMark(rest.veg)}</span></div></div></div>${rest.imageCredit ? `<p class="credit">${h(rest.imageCredit)}</p>` : ''}${rest.description ? `<p class="hint" style="margin-top:14px">${h(rest.description)}</p>` : ''}${body}<div class="mbar" id="mbar" style="display:none"></div>`;
+  main.innerHTML = `<div style="margin-top:18px"><a class="lnk" href="#home">${icon('back', 18)}Places</a></div>${cover}<div class="t"><h1>${h(rest.name)}</h1><div class="m"><span>${icon('pin', 16)}${h(rest.area)}</span>${(() => { const q = queueOf(rest._id); return q ? `<span>${icon('clock', 16)}About ${q.etaMin} min</span><span class="qn ${q.ahead ? 'busy' : ''}">${icon('receipt', 16)}${queueText(q)}</span>` : rest.prepMinutes ? `<span>${icon('clock', 16)}${rest.prepMinutes} min</span>` : ''; })()}<span>${vegMark(rest.veg)}</span></div>${items.length ? `<button class="btn sec sm together" id="together">${icon('users', 18)}Order together</button>` : ''}</div></div>${rest.imageCredit ? `<p class="credit">${h(rest.imageCredit)}</p>` : ''}${rest.description ? `<p class="hint" style="margin-top:14px">${h(rest.description)}</p>` : ''}${body}<div class="mbar" id="mbar" style="display:none"></div>`;
   if (!items.length) return;
+  $('#together').onclick = async (ev) => {
+    if (!state.user) { location.hash = `account?next=${encodeURIComponent('r/' + rest._id)}`; return; }
+    ev.currentTarget.disabled = true;
+    try { const g = await api('/groups', { method: 'POST', body: { restaurantId: rest._id } }); location.hash = `g/${g.code}`; } catch (err) { toast(err.message); ev.currentTarget.disabled = false; }
+  };
   const refresh = () => { const sc = scrollY; $('#cartp').innerHTML = cartPanelHtml(rest); bindSteppers($('#cartp'), refresh); $$('.item .ctl').forEach((c) => { const i = items.find((x) => x._id === c.closest('.item').querySelector('[data-add],[data-sig]')?.dataset.add) || null; void i; }); rebuildControls(); mobileBar(rest); scrollTo(0, sc); };
   const rebuildControls = () => {
     const flat = [...new Set(items.map(itemCat))].flatMap((c) => items.filter((i) => itemCat(i) === c));
@@ -196,7 +208,7 @@ function mobileBar(rest) {
   bar.style.display = n ? '' : 'none';
   bar.innerHTML = `<span>${n} ${n === 1 ? 'item' : 'items'} · ${money(t)}</span><a href="#cart" style="display:flex;gap:8px;align-items:center">View cart ${icon('arrow', 18)}</a>`;
 }
-function customize(item, rest, done) {
+function customize(item, rest, done, onAdd) {
   const groups = item.type === 'drink' ? [{ name: 'Size', required: true, max: 1, options: item.sizes.map((s) => ({ id: String(s.ml), label: `${s.ml} ml`, priceDelta: s.price })) }] : (item.modifierGroups || []);
   openModal(`<h2>${h(item.name)}</h2><form id="cf">${groups.map((g, idx) => `<fieldset class="og"><legend>${h(g.name)}${g.required ? '' : ` <span class="tag">Optional</span>`}</legend>${g.options.map((o, n) => `<label class="opt2"><span><input type="${g.max === 1 ? 'radio' : 'checkbox'}" name="g${idx}" value="${h(o.id)}" ${g.required && n === 0 ? 'checked' : ''}>${h(o.label)}</span><span>${o.priceDelta ? `${item.type === 'drink' ? '' : '+ '}${money(o.priceDelta)}` : ''}</span></label>`).join('')}</fieldset>`).join('')}<div class="mb"><div class="step"><button type="button" id="less" aria-label="Fewer">${icon('minus', 16)}</button><b id="cq">1</b><button type="button" id="more" aria-label="More">${icon('plus', 16)}</button></div><button class="btn" id="cadd" type="submit"></button></div><p class="err" id="cerr" role="alert"></p></form>`);
   let qty = 1;
@@ -207,6 +219,7 @@ function customize(item, rest, done) {
   $('#cf').onsubmit = (ev) => {
     ev.preventDefault(); const mods = [];
     for (let idx = 0; idx < groups.length; idx++) { const g = groups[idx], sel = $$(`[name="g${idx}"]:checked`, modal); if ((g.required && sel.length < 1) || sel.length > (g.max || 20)) { $('#cerr').textContent = `Check ${g.name}.`; return; } sel.forEach((i) => mods.push({ group: g.name, optionId: i.value })); }
+    if (onAdd) { Promise.resolve(onAdd(mods, qty)).then(() => { modal.close(); toast(`${item.name} added`); }).catch((err) => { $('#cerr').textContent = err.message; }); return; }
     addLine(item, rest, mods, qty, price()); modal.close(); done?.(); toast(`${item.name} added`);
   };
 }
@@ -234,7 +247,8 @@ function renderCheckout() {
   if (!state.user) { location.hash = 'account?next=checkout'; return; }
   if (!state.cart.length) { location.hash = 'cart'; return; }
   const cr = cartRest(), total = cartTotal();
-  main.innerHTML = `<h1 class="page-title"><small>${h(cr.name)}</small>Checkout</h1><div class="two"><form class="panel" id="co">${addressFields(state.user.address || {})}<label class="fld" style="grid-template-columns:auto 1fr;align-items:center;gap:10px"><input type="checkbox" name="save" checked style="width:20px;min-height:20px;accent-color:var(--g)"><span>Save address</span></label><div class="pay"><label><input type="radio" name="payment" value="mock" checked><span>${icon('card', 22)}Pay now</span></label><label><input type="radio" name="payment" value="cod"><span>${icon('cash', 22)}Cash</span></label></div><p class="err" id="coerr" role="alert"></p><button class="btn" type="submit">Place order · ${money(total)}</button></form><div>${receiptHtml({ lines: state.cart, total, stage: 'CONFIRMED', flat: true, head: cr.name.toUpperCase() })}</div></div>`;
+  main.innerHTML = `<h1 class="page-title"><small>${h(cr.name)}</small>Checkout</h1><div class="two"><form class="panel" id="co">${addressFields(state.user.address || {})}<label class="fld" style="grid-template-columns:auto 1fr;align-items:center;gap:10px"><input type="checkbox" name="save" checked style="width:20px;min-height:20px;accent-color:var(--g)"><span>Save address</span></label><div class="pay"><label><input type="radio" name="payment" value="mock" checked><span>${icon('card', 22)}Pay now</span></label><label><input type="radio" name="payment" value="cod"><span>${icon('cash', 22)}Cash</span></label></div><p class="err" id="coerr" role="alert"></p><button class="btn" type="submit">Place order · ${money(total)}</button></form><div>${receiptHtml({ lines: state.cart, total, stage: 'CONFIRMED', flat: true, head: cr.name.toUpperCase() })}<p class="qline" id="qline"></p></div></div>`;
+  loadQueues().then(() => { const q = queueOf(cr.id), el = $('#qline'); if (el && q) el.innerHTML = `${icon('clock', 18)}<span>${queueText(q)}. Ready in about ${q.etaMin} min.</span>`; });
   const form = $('#co'); bindLocate(form);
   form.onsubmit = async (ev) => {
     ev.preventDefault(); const b = form.querySelector('[type=submit]'); b.disabled = true;
@@ -250,7 +264,7 @@ function renderCheckout() {
 }
 
 /* ---------- account ---------- */
-function nextAfterAuth() { const next = new URLSearchParams(location.hash.split('?')[1]).get('next'); location.hash = next === 'checkout' ? 'checkout' : (state.user.role === 'business' ? 'business/dashboard' : 'home'); }
+function nextAfterAuth() { const next = new URLSearchParams(location.hash.split('?')[1]).get('next'); location.hash = next === 'checkout' ? 'checkout' : /^(g\/[A-Z0-9]{6}|r\/[\w-]+)$/.test(next || '') ? next : (state.user.role === 'business' ? 'business/dashboard' : 'home'); }
 function renderAccount() {
   if (state.user) {
     main.innerHTML = `<h1 class="page-title"><small>${h(state.user.email)}</small>Hello, ${h(state.user.name.split(' ')[0])}</h1><div class="two even"><form class="panel" id="af">${addressFields(state.user.address || {})}<p class="err" id="aerr" role="alert"></p><button class="btn" type="submit">Save</button></form><div class="panel"><a class="btn sec" href="#orders">${icon('receipt', 18)}Orders</a>${state.user.role === 'business' ? `<a class="btn sec" href="#business/dashboard">${icon('store', 18)}My restaurant</a>` : ''}<button class="btn dark" id="out">${icon('logout', 18)}Sign out</button></div></div>`;
@@ -270,8 +284,9 @@ function renderAccount() {
 async function renderOrders() {
   if (!state.user) { main.innerHTML = `<h1 class="page-title">Orders</h1><div class="empty">${icon('receipt', 44)}<h2>Sign in to see your orders</h2><a class="btn" href="#account">${icon('user', 18)}Sign in</a></div>`; return; }
   main.innerHTML = '<div class="skel" style="margin-top:20px"></div>';
-  const { orders } = await api('/orders');
-  main.innerHTML = `<h1 class="page-title">Orders</h1><div class="olist">${orders.length ? orders.map((o) => `<div class="o rv"><div><span class="statebar ${o.status === 'CANCELLED' ? 'bad' : ''}">${h(stageLabel[o.stage] || o.stage)}</span><b>${h(o.restaurantName || 'Gather Kitchen')}</b><small>${h(o.items.map((i) => `${i.qty} × ${i.name}`).join(', '))}</small><br><small>${when(o.createdAt)} · ${money(o.totalMinor)}</small></div><a class="btn sm sec" href="#order/${o.orderId}">${icon('arrow', 18)}</a></div>`).join('') : `<div class="empty">${icon('receipt', 44)}<h2>No orders yet</h2><a class="btn" href="#home">${icon('pin', 18)}Places</a></div>`}</div>`;
+  const [{ orders }, gr] = await Promise.all([api('/orders'), api('/groups').catch(() => ({ groups: [] }))]);
+  const gl = gr.groups.filter((g) => g.status !== 'PLACED');
+  main.innerHTML = `<h1 class="page-title">Orders</h1>${gl.length ? `<div class="sech" style="font-size:22px">${icon('users', 24)}Group orders</div><div class="olist" style="margin-bottom:26px">${gl.map((g) => `<div class="o rv"><div><span class="statebar live">${g.status === 'LOCKED' ? 'Waiting for payments' : 'Open'}</span><b>${h(g.restaurantName)}</b><small>Hosted by ${h(g.hostName)} · ${g.memberCount} ${g.memberCount === 1 ? 'person' : 'people'}</small></div><a class="btn sm sec" href="#g/${h(g.code)}" aria-label="Open group order">${icon('arrow', 18)}</a></div>`).join('')}</div>` : ''}<div class="olist">${orders.length ? orders.map((o) => `<div class="o rv"><div><span class="statebar ${o.status === 'CANCELLED' ? 'bad' : ''}">${h(stageLabel[o.stage] || o.stage)}</span><b>${h(o.restaurantName || 'Gather Kitchen')}</b><small>${h(o.items.map((i) => `${i.qty} × ${i.name}`).join(', '))}</small><br><small>${when(o.createdAt)} · ${money(o.totalMinor)}</small></div><a class="btn sm sec" href="#order/${o.orderId}">${icon('arrow', 18)}</a></div>`).join('') : `<div class="empty">${icon('receipt', 44)}<h2>No orders yet</h2><a class="btn" href="#home">${icon('pin', 18)}Places</a></div>`}</div>`;
   reveal(main);
 }
 let mapsPromise;
@@ -297,10 +312,10 @@ async function renderOrder(id) {
   const refresh = async () => {
     const o = await api(`/orders/${encodeURIComponent(id)}`);
     if (!location.hash.startsWith(`#order/${id}`)) return;
-    if (last !== o.stage) {
-      last = o.stage;
+    if (last !== `${o.stage}:${o.ahead}`) {
+      last = `${o.stage}:${o.ahead}`;
       const bad = o.status === 'CANCELLED';
-      main.innerHTML = `<h1 class="page-title"><small>${h(o.restaurantName || 'Gather Kitchen')}</small>${h(o.stage === 'CONFIRMED' ? 'Order placed' : stageLabel[o.stage] || 'Order')}</h1><div class="two"><div>${receiptHtml({ lines: o.items.map((i) => ({ ...i })), total: o.totalMinor, stage: bad ? 'CONFIRMED' : o.stage, flat: true, head: `ORDER ${id.slice(0, 8).toUpperCase()}` })}<div class="panel" style="margin-top:18px"><div class="row"><span>${icon('pin', 16)}Delivering to</span><span style="text-align:right;max-width:60%">${h(o.address.line)}</span></div><div class="row"><span>${icon('bike', 16)}Partner</span><span>${h(o.driver?.name || '')}</span></div><div class="row"><span>${icon(o.payment?.method === 'cod' ? 'cash' : 'card', 16)}Payment</span><span>${h(o.payment?.label || '')}</span></div>${o.stage === 'CONFIRMED' ? `<button class="btn sec sm" id="cancel" style="margin-top:12px">${icon('x', 18)}Cancel order</button>` : ''}</div></div><div id="tmap" class="map"></div></div>`;
+      main.innerHTML = `<h1 class="page-title"><small>${h(o.restaurantName || 'Gather Kitchen')}</small>${h(o.stage === 'CONFIRMED' ? 'Order placed' : stageLabel[o.stage] || 'Order')}</h1>${o.ahead > 0 && !bad ? `<p class="qline big">${icon('receipt', 20)}<span>${o.ahead} ${o.ahead === 1 ? 'order is' : 'orders are'} ahead of yours.</span></p>` : ''}${o.group ? `<p class="qline">${icon('users', 18)}<span>Group order for ${o.group.shares.length} ${o.group.shares.length === 1 ? 'person' : 'people'}.</span></p>` : ''}<div class="two"><div>${receiptHtml({ lines: o.items.map((i) => ({ ...i })), total: o.totalMinor, stage: bad ? 'CONFIRMED' : o.stage, flat: true, head: `ORDER ${id.slice(0, 8).toUpperCase()}` })}<div class="panel" style="margin-top:18px"><div class="row"><span>${icon('pin', 16)}Delivering to</span><span style="text-align:right;max-width:60%">${h(o.address.line)}</span></div><div class="row"><span>${icon('bike', 16)}Partner</span><span>${h(o.driver?.name || '')}</span></div><div class="row"><span>${icon(o.payment?.method === 'cod' ? 'cash' : 'card', 16)}Payment</span><span>${h(o.payment?.label || '')}</span></div>${o.stage === 'CONFIRMED' ? `<button class="btn sec sm" id="cancel" style="margin-top:12px">${icon('x', 18)}Cancel order</button>` : ''}</div></div><div id="tmap" class="map"></div></div>`;
       mm = await mountMap($('#tmap'), o.address, o.driver);
       const cb = $('#cancel'); if (cb) cb.onclick = async () => { if (!confirm('Cancel this order?')) return; cb.disabled = true; try { await api(`/orders/${id}/cancel`, { method: 'POST', body: { reason: 'Changed my mind' } }); toast('Order cancelled'); last = null; await refresh(); } catch (err) { toast(err.message); cb.disabled = false; } };
     } else if (mm?.map && Number.isFinite(o.driver?.lat)) { mm.marker ? mm.marker.setPosition({ lat: o.driver.lat, lng: o.driver.lng }) : (mm.marker = new google.maps.Marker({ map: mm.map, position: { lat: o.driver.lat, lng: o.driver.lng }, label: 'D' })); }
@@ -406,11 +421,92 @@ function drawListing(pane, rest, draw) {
   f.onsubmit = async (ev) => { ev.preventDefault(); const b = f.querySelector('[type=submit]'); b.disabled = true; try { await api('/business/restaurant', { method: 'PUT', body: readRestaurant(f) }); toast('Saved'); draw(); } catch (err) { $('#lerr').textContent = err.message; b.disabled = false; } };
 }
 
+
+/* ---------- group order ---------- */
+const GROUP_STATUS = { OPEN: 'Open', LOCKED: 'Waiting for payments', PLACED: 'Placed', CANCELLED: 'Cancelled' };
+const shareUrl = (code) => `${location.origin}${location.pathname}#g/${code}`;
+function groupMenu(items, g) {
+  const open = g.status === 'OPEN', mine = (id) => g.shares.find((s) => s.userId === g.me)?.lines.filter((l) => l.itemId === id).reduce((n, l) => n + l.qty, 0) || 0;
+  const cats = [...new Set(items.map(itemCat))];
+  return cats.map((c) => `<section class="grp"><h2>${h(c)}</h2>${items.filter((i) => itemCat(i) === c).map((i) => `<div class="item ${i.available === false ? 'off' : ''}">${i.image ? `<div class="th" style="background-image:url('${h(i.image)}')" role="img" aria-label="${h(i.name)}"></div>` : ''}<div><h4>${(i.tags || []).includes('veg') ? vegMark(true) + ' ' : (i.tags || []).includes('non-veg') ? vegMark(false) + ' ' : ''}${h(i.name)}</h4><div class="pr">${i.sizes ? 'From ' : ''}${money(i.basePrice ?? i.sizes?.[0]?.price ?? 0)}</div>${i.description ? `<p>${h(i.description)}</p>` : ''}</div><div class="ctl">${i.available === false ? '<span class="tag">Unavailable</span>' : open ? `${mine(i._id) ? `<span class="tag">Added ×${mine(i._id)}</span>` : ''}<button class="addb" data-gadd="${h(i._id)}">ADD</button>` : ''}</div></div>`).join('')}</section>`).join('');
+}
+function invitePanel(g) {
+  const url = shareUrl(g.code), text = `Join my order at ${g.restaurantName} on gather. Add what you want and pay only your share: ${url}`;
+  return `<div class="invite"><h4>${icon('link', 18)}Invite friends and family</h4>${/^(localhost|127\.|10\.|192\.168\.|\[?::1)/.test(location.hostname) ? '' : `<input class="lnk-in" id="glink" readonly value="${h(url)}" aria-label="Invite link">`}<div class="irow"><button class="btn sec sm" id="gcopy">${icon('link', 18)}Copy link</button>${navigator.share ? `<button class="btn sec sm" id="gshare">${icon('share', 18)}Share</button>` : ''}<a class="btn sec sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">${icon('phone', 18)}WhatsApp</a><a class="btn sec sm" href="sms:?&body=${encodeURIComponent(text)}">${icon('phone', 18)}Message</a></div></div>`;
+}
+function groupPanel(g) {
+  const me = g.shares.find((s) => s.userId === g.me), host = g.me === g.hostId, locked = g.status === 'LOCKED', open = g.status === 'OPEN';
+  const paidN = g.shares.filter((s) => s.subtotalMinor && s.paid).length, owingN = g.shares.filter((s) => s.subtotalMinor).length;
+  const people = g.shares.map((s) => `<div class="gm"><div class="gh"><b>${icon('user', 16)}${s.userId === g.me ? 'You' : h(s.name)}${s.host ? ' <span class="tag">Host</span>' : ''}</b>${g.status !== 'OPEN' && s.subtotalMinor ? `<span class="tag ${s.paid ? '' : 'wait'}">${s.paid ? 'Paid' : 'Not paid'}</span>` : ''}</div>${s.lines.length ? s.lines.map((l) => `<div class="cl"><span class="nm">${vegMark(l.veg)}<span>${l.qty > 1 ? `${l.qty} × ` : ''}${h(l.name)}${l.modifiers.length ? `<br><small class="hint">${h(l.modifiers.map((m) => modLabel(state.rest?.items, l.itemId, m)).join(', '))}</small>` : ''}</span></span>${open && s.userId === g.me ? `<div class="step"><button data-lid="${h(l.id)}" data-q="${l.qty - 1}" aria-label="Fewer ${h(l.name)}">${icon('minus', 16)}</button><b>${l.qty}</b><button data-lid="${h(l.id)}" data-q="${l.qty + 1}" aria-label="More ${h(l.name)}">${icon('plus', 16)}</button></div>` : ''}<b>${money(l.qty * l.unitMinor)}</b></div>`).join('') : `<p class="hint" style="padding:6px 0 4px">Nothing added yet.</p>`}${s.lines.length ? `<div class="row sub"><span>${s.userId === g.me ? 'Your share' : 'Share'}</span><span>${money(s.subtotalMinor)}</span></div>` : ''}</div>`).join('');
+  let action = '';
+  if (open) action = host ? `<button class="btn" id="glock" ${g.totalMinor ? '' : 'disabled'}>Lock order and collect shares ${icon('arrow', 20)}</button><p class="hint" style="margin-top:10px">${g.totalMinor ? 'Everyone can still add items until you lock.' : 'Add the first item to continue.'}</p><button class="btn sec sm" id="gcancel" style="margin-top:12px;width:100%">Cancel group order</button>` : `<p class="hint">${h(g.hostName)} will lock the order when everyone has added their items.</p><button class="btn sec sm" id="gleave" style="margin-top:12px;width:100%">Leave group</button>`;
+  else if (locked) action = `${me?.subtotalMinor && !me.paid ? `<button class="btn" id="gpay">Pay my share · ${money(me.subtotalMinor)}</button>` : me?.paid ? `<p class="qline">${icon('check', 18)}<span>You paid ${money(me.subtotalMinor)}.</span></p>` : `<p class="hint">You have no items in this order.</p>`}<p class="hint" style="margin-top:10px">${paidN} of ${owingN} paid. The order is placed when everyone has paid.</p>${host && paidN === 0 ? `<button class="btn sec sm" id="gunlock" style="margin-top:12px;width:100%">Unlock to edit</button>` : ''}${host ? `<button class="btn sec sm" id="gcancel" style="margin-top:12px;width:100%">Cancel group order</button>` : ''}`;
+  else if (g.status === 'CANCELLED') action = `<p class="qline">${icon('x', 18)}<span>This group order was cancelled. Nothing was charged.</span></p>`;
+  else if (g.order) {
+    const o = g.order, bad = o.status === 'CANCELLED';
+    action = `<div class="railw">${railHtml(bad ? 'CONFIRMED' : o.stage)}</div><p class="qline big">${bad ? `${icon('x', 20)}<span>The order was cancelled. Everyone is refunded.</span>` : o.ahead > 0 ? `${icon('receipt', 20)}<span>${o.ahead} ${o.ahead === 1 ? 'order is' : 'orders are'} ahead of yours.</span>` : `${icon('check', 20)}<span>${h(stageLabel[o.stage] || 'Placed')}${o.driver ? ` · ${h(o.driver.name)} is your driver` : ''}</span>`}</p>${o.isHost ? `<a class="btn sec sm" href="#order/${h(o.orderId)}" style="margin-top:12px;width:100%">${icon('arrow', 18)}Full tracking</a>` : ''}`;
+  }
+  return `<h3>${icon('users', 22)}Group order<span class="tag" style="margin-left:auto">${GROUP_STATUS[g.status]}</span></h3>${open || locked ? invitePanel(g) : ''}<div class="gms">${people}</div><div class="row t"><span>Group total</span><span>${money(g.totalMinor)}</span></div>${g.queue && (open || locked) ? `<p class="qline">${icon('clock', 18)}<span>${queueText(g.queue)}. Ready in about ${g.queue.etaMin} min.</span></p>` : ''}${action}`;
+}
+async function renderGroup(code) {
+  code = String(code || '').toUpperCase();
+  if (!state.user) { location.hash = `account?next=${encodeURIComponent('g/' + code)}`; return; }
+  main.innerHTML = '<div class="skel" style="margin-top:20px"></div>';
+  let g = await api(`/groups/${encodeURIComponent(code)}`), items = null, shown = null;
+  const act = async (path, method = 'POST', body = {}) => { try { g = await api(`/groups/${code}${path}`, { method, body }); paint(true); } catch (err) { toast(err.message); } };
+  const bindPanel = () => {
+    const el = $('#gp'); if (!el) return;
+    const copy = $('#gcopy'); if (copy) copy.onclick = async () => { try { await navigator.clipboard.writeText(shareUrl(code)); toast('Link copied'); } catch { toast('Could not copy. Use Share or WhatsApp.'); } };
+    const sh = $('#gshare'); if (sh) sh.onclick = () => navigator.share({ title: `Order at ${g.restaurantName}`, text: 'Join my order on gather.', url: shareUrl(code) }).catch(() => {});
+    $$('[data-lid]', el).forEach((b) => b.onclick = () => act(`/lines/${b.dataset.lid}`, 'PUT', { qty: Number(b.dataset.q) }));
+    const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
+    on('#gpay', () => act('/pay'));
+    on('#gunlock', () => act('/unlock'));
+    on('#gcancel', () => { if (confirm('Cancel this group order for everyone?')) act('/cancel'); });
+    on('#gleave', async () => { if (!confirm('Leave this group order?')) return; try { await api(`/groups/${code}/leave`, { method: 'POST', body: {} }); location.hash = 'orders'; } catch (err) { toast(err.message); } });
+    on('#glock', () => {
+      openModal(`<h2>Where should it go?</h2><form id="lf">${addressFields(state.user.address || {})}<p class="err" id="lerr" role="alert"></p><button class="btn" type="submit">Lock order ${icon('lock', 18)}</button></form>`);
+      const f = $('#lf'); bindLocate(f);
+      f.onsubmit = async (ev) => { ev.preventDefault(); try { if (!hasPin(f)) throw new Error('Tap "Use my location" so we can find you.'); g = await api(`/groups/${code}/lock`, { method: 'POST', body: { address: readAddress(f) } }); modal.close(); paint(true); } catch (err) { $('#lerr').textContent = err.message; } };
+    });
+  };
+  const bindMenu = () => $$('[data-gadd]').forEach((b) => b.onclick = () => {
+    const item = items.find((i) => i._id === b.dataset.gadd);
+    const add = async (modifiers, qty) => { g = await api(`/groups/${code}/lines`, { method: 'POST', body: { itemId: item._id, modifiers, qty } }); paint(true); };
+    if (needsChoices(item)) customize(item, state.rest?.rest || {}, null, add); else add([], 1).catch((err) => toast(err.message));
+  });
+  const paint = (force) => {
+    if (!location.hash.startsWith(`#g/${code}`)) return;
+    if (!g.member) {
+      main.innerHTML = `<div class="panel" style="max-width:480px;margin:40px auto;text-align:center"><span class="tile-ic" style="color:var(--g)">${icon('users', 40)}</span><h1 style="font-size:28px;letter-spacing:-.04em;margin:12px 0 6px">${h(g.hostName)} invited you</h1><p class="hint">Order together from ${h(g.restaurantName)}. You add your own items and pay only your share.</p><p class="hint" style="margin-top:6px">${g.memberCount} ${g.memberCount === 1 ? 'person' : 'people'} so far</p>${g.status === 'OPEN' ? `<button class="btn" id="gjoin">Join the order ${icon('arrow', 20)}</button>` : `<p class="err" style="margin-top:16px">This group order is no longer taking new people.</p>`}</div>`;
+      const j = $('#gjoin'); if (j) j.onclick = async () => { j.disabled = true; try { g = await api(`/groups/${code}/join`, { method: 'POST', body: {} }); await load(); } catch (err) { toast(err.message); j.disabled = false; } };
+      return;
+    }
+    if (force || shown !== g.status || !$('#gp')) {
+      shown = g.status;
+      main.innerHTML = `<div style="margin-top:18px"><a class="lnk" href="#orders">${icon('back', 18)}Orders</a></div><div class="t" style="margin-top:14px"><h1>${h(g.restaurantName)}</h1><div class="meta"><span>${icon('users', 16)}Hosted by ${h(g.hostId === g.me ? 'you' : g.hostName)}</span></div></div><div class="gwrap ${g.status === 'OPEN' ? '' : 'solo'}"><aside class="gpanel" id="gp">${groupPanel(g)}</aside>${g.status === 'OPEN' ? `<div class="gmenu" id="gm">${groupMenu(items, g)}</div>` : ''}</div>`;
+      bindMenu();
+    } else {
+      const sc = scrollY; $('#gp').innerHTML = groupPanel(g); scrollTo(0, sc);
+    }
+    bindPanel(); reveal(main);
+  };
+  async function load() {
+    if (g.member && !items) { const d = await api(`/restaurants/${encodeURIComponent(g.restaurantId)}`); items = d.items; state.rest = { rest: d.restaurant, items }; }
+    paint(true);
+  }
+  await load();
+  state.poller = setInterval(async () => {
+    if (document.hidden || modal.open || !location.hash.startsWith(`#g/${code}`)) return;
+    try { const n = await api(`/groups/${code}`); if (JSON.stringify(n) !== JSON.stringify(g)) { g = n; if (g.member && !items) await load(); else paint(false); } } catch { /* retried on the next beat */ }
+  }, 4000);
+}
+
 /* ---------- router ---------- */
 async function route() {
   clearInterval(state.poller);
   const raw = location.hash.slice(1) || 'home', parts = raw.split('?')[0].split('/'), page = parts[0];
-  const key = { home: 'home', r: 'home', orders: 'orders', order: 'orders', account: 'account', business: parts[1] === 'dashboard' ? 'dashboard' : 'business', cart: 'cart', checkout: 'cart' }[page] || 'home';
+  const key = { home: 'home', r: 'home', orders: 'orders', order: 'orders', account: 'account', business: parts[1] === 'dashboard' ? 'dashboard' : 'business', cart: 'cart', checkout: 'cart', g: 'home' }[page] || 'home';
   shell(key);
   if (modal.open) modal.close();
   try {
@@ -418,6 +514,7 @@ async function route() {
     else if (page === 'cart') renderCart();
     else if (page === 'checkout') renderCheckout();
     else if (page === 'account') renderAccount();
+    else if (page === 'g') await renderGroup(parts[1]);
     else if (page === 'orders') await renderOrders();
     else if (page === 'order') await renderOrder(parts[1]);
     else if (page === 'business') parts[1] === 'dashboard' ? await renderDashboard() : renderBusiness();

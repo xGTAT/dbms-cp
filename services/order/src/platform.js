@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { priceLine } from '../../menu/src/pricing.js';
+import { createKitchenQueue, registerGroups } from './groups.js';
 const scrypt = promisify(scryptCb);
 const digest = s => createHash('sha256').update(s).digest('hex');
 const publicUser = u => ({ id: u.id, name: u.name, email: u.email, address: u.address || null, role: u.role || 'customer', restaurantId: u.restaurantId || null });
@@ -193,20 +194,20 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
     if(typeof a?.line!=='string'||a.line.trim().length<8||a.line.length>300||!/^\+?[\d ()-]{8,20}$/.test(a.phone||'')||!finitePoint(a))throw fail(400,'Enter a complete address, phone number and valid map coordinates.');
     user.address={line:a.line.trim(),phone:a.phone,lat:a.lat,lng:a.lng,note:String(a.note||'').slice(0,200)};await store.put('user',user.email,user);return{user:publicUser(user)};
   });
-  app.post('/api/orders',async(req,reply)=>{
-    const user=await current(req),{items,address}=req.body||{},rid=typeof req.body?.restaurantId==='string'?req.body.restaurantId:restaurantId,payment=(req.body||{}).payment==='cod'?'cod':'mock',key=req.headers['idempotency-key'];
+  async function placeOrder(user,body,key,extra={}){
+    const {items,address}=body||{},rid=typeof body?.restaurantId==='string'?body.restaurantId:restaurantId,payment=(body||{}).payment==='cod'?'cod':'mock';
     if(typeof key!=='string'||!/^[\w-]{16,80}$/.test(key))throw fail(400,'A checkout key is required.');
     if(!Array.isArray(items)||items.length<1||items.length>30||items.some(i=>!Number.isInteger(i.qty)||i.qty<1||i.qty>20||!Array.isArray(i.modifiers)||i.modifiers.length>12))throw fail(400,'Check your item quantities.');
     if(!address||typeof address.line!=='string'||address.line.length<8||address.line.length>300||!/^\+?[\d ()-]{8,20}$/.test(address.phone||'')||!finitePoint(address))throw fail(400,'Complete your delivery address and map coordinates.');
     const fingerprint=digest(JSON.stringify({items,address,payment,rid})),keyId=`${user.id}:${key}`,old=await store.get('key',keyId);
-    if(old){if(old.fingerprint!==fingerprint)throw fail(409,'This checkout key was already used for different items.');const c=await store.get('checkout',old.orderId);if(!c)throw fail(409,'Checkout is being prepared. Retry with the same key.');return reply.status(202).send({orderId:c.orderId});}
+    if(old){if(old.fingerprint!==fingerprint)throw fail(409,'This checkout key was already used for different items.');const c=await store.get('checkout',old.orderId);if(!c)throw fail(409,'Checkout is being prepared. Retry with the same key.');return {orderId:c.orderId};}
     const {restaurant:rest,items:menu}=await upstream('menu',`/restaurants/${encodeURIComponent(rid)}`);
     if(rest.status==='hidden')throw fail(409,'This restaurant is not taking orders right now.');
     const from=rid===restaurantId?pickup:{lat:rest.lat,lng:rest.lng};
     if (Math.hypot(address.lat-from.lat, (address.lng-from.lng)*Math.cos(from.lat*Math.PI/180))*111000 > Number(env.DELIVERY_RADIUS_M || 10000)) throw fail(400,'This address is outside the delivery area.');
     let totalMinor=0;
     const lines=items.map(line=>{const item=menu.find(i=>i._id===line.itemId);let priced;try{priced=priceLine(item,line);}catch(err){throw fail(err.status || 400,err.message);}totalMinor+=priced.unitMinor*line.qty;return{...line,name:item.name,unitMinor:priced.unitMinor};});
-    const orderId=randomUUID(),checkout={orderId,restaurantId:rid,restaurantName:rest.name,customerId:user.id,customerName:user.name,items:lines,address:{line:address.line.trim(),phone:address.phone,note:String(address.note||'').slice(0,200),lat:address.lat,lng:address.lng},totalMinor,payment,createdAt:new Date().toISOString()};
+    const orderId=randomUUID(),checkout={orderId,restaurantId:rid,restaurantName:rest.name,customerId:user.id,customerName:user.name,items:lines,address:{line:address.line.trim(),phone:address.phone,note:String(address.note||'').slice(0,200),lat:address.lat,lng:address.lng},totalMinor,payment,createdAt:new Date().toISOString(),...extra};
     const order={orderId,customerId:user.id,restaurantId:rid,items,cardToken:payment==='cod'?'cod':'tok_mock_ok',pickup:from,dropoff:address};
     if(repo.createCheckout) {
       if(!await repo.createCheckout({keyId,fingerprint,checkout,order}))throw fail(409,'Checkout already in progress. Retry with the same key.');
@@ -216,10 +217,16 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
       catch(e){await store.remove('checkout',orderId);await store.remove('key',keyId);throw e;}
     }
     saga.execute({orderId,customerId:user.id,restaurantId:rid,items,cardToken:payment==='cod'?'cod':'tok_mock_ok',paymentMethod:payment,pickup:from,dropoff:address}).catch(e=>log?.error('saga.crashed',{orderId,err:e}));
-    return reply.status(202).send({orderId});
+    return {orderId};
+  }
+  app.post('/api/orders',async(req,reply)=>{
+    const r=await placeOrder(await current(req),req.body,req.headers['idempotency-key']);
+    return reply.status(202).send(r);
   });
+  const kitchen=createKitchenQueue({store,repo,upstream});
+  registerGroups(app,{store,current,upstream,placeOrder,present,fail,finitePoint,kitchen,restaurantId,pickup,env});
   app.get('/api/orders',async req=>{const u=await current(req);const cs=(store.customerOrders?await store.customerOrders(u.id):(await store.list('checkout')).filter(c=>c.customerId===u.id)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,100);return{orders:await Promise.all(cs.map(present))};});
-  app.get('/api/orders/:id',async req=>present(await owned(req,req.params.id)));
+  app.get('/api/orders/:id',async req=>{const c=await owned(req,req.params.id),o=await present(c);return{...o,ahead:['CONFIRMED','PREPARING'].includes(o.stage)?await kitchen.aheadOf(c):0};});
   app.post('/api/orders/:id/cancel',async req=>{
     const checkout=await owned(req,req.params.id);
     const order=await repo.getOrder(checkout.orderId);

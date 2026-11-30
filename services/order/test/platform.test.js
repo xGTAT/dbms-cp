@@ -100,4 +100,28 @@ describe('service and account safety contracts',()=>{
    const {createHash}=await import('node:crypto');const id=createHash('sha256').update(c.slice(8)).digest('hex');await store.put('session',id,{email:'two@example.test',expires:0});
    expect((await send('GET','/api/me',null,{cookie:c})).statusCode).toBe(401);
  });
+ describe('group orders and kitchen queue',()=>{
+  const reg=async(n)=>{const r=await send('POST','/api/auth/register',{name:n,email:`${n.toLowerCase()}-grp@example.test`,password:'group-passphrase-123'});return{cookie:r.headers['set-cookie'].split(';')[0]};};
+  it('splits one shared order by person and places it once everyone paid',async()=>{
+    const host=await reg('Hana'),friend=await reg('Ravi'),H={cookie:host.cookie},F={cookie:friend.cookie};
+    const g=(await send('POST','/api/groups',{restaurantId:'rest_42'},H)).json();expect(g.code).toHaveLength(6);
+    expect((await send('GET',`/api/groups/${g.code}`,undefined,F)).json().member).toBe(false);
+    expect((await send('POST',`/api/groups/${g.code}/join`,{},F)).statusCode).toBe(200);
+    await send('POST',`/api/groups/${g.code}/lines`,items[0],H);
+    const v=(await send('POST',`/api/groups/${g.code}/lines`,{...items[0],qty:2},F)).json();
+    const shares=Object.fromEntries(v.shares.map(x=>[x.name,x.subtotalMinor]));expect(shares.Ravi).toBe(shares.Hana*2);
+    expect((await send('POST',`/api/groups/${g.code}/pay`,{},F)).statusCode).toBe(409);
+    expect((await send('POST',`/api/groups/${g.code}/lock`,{address},F)).statusCode).toBe(403);
+    expect((await send('POST',`/api/groups/${g.code}/lock`,{address},H)).statusCode).toBe(200);
+    expect((await send('POST',`/api/groups/${g.code}/lines`,items[0],F)).statusCode).toBe(409);
+    const mid=(await send('POST',`/api/groups/${g.code}/pay`,{},F)).json();expect(mid.status).toBe('LOCKED');expect(mid.order).toBeNull();
+    const done=(await send('POST',`/api/groups/${g.code}/pay`,{},H)).json();expect(done.status).toBe('PLACED');expect(done.order.orderId).toBeTruthy();
+    const checkout=await store.get('checkout',done.order.orderId);expect(checkout.group.shares.map(x=>x.amountMinor).sort()).toEqual([shares.Hana,shares.Ravi].sort());
+    expect(checkout.totalMinor).toBe(shares.Hana+shares.Ravi);
+    expect((await send('GET',`/api/groups/${g.code}`,undefined,F)).json().order.stage).toBeTruthy();
+  });
+  it('reports a live queue per restaurant',async()=>{
+    const q=(await send('GET','/api/queues')).json().queues.rest_42;expect(q.ahead).toBeGreaterThanOrEqual(0);expect(q.etaMin).toBeGreaterThanOrEqual(q.prepMin);
+  });
+ });
 });
