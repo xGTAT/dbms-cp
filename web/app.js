@@ -274,7 +274,17 @@ async function liveReceipt() {
     try {
       const { orders } = await api('/orders');
       const act = orders.find((o) => o.status !== 'CANCELLED' && o.stage !== 'DELIVERED');
-      if (!act) { if (sig) { sig = ''; const cr = cartRest(); slot.innerHTML = receiptHtml({ lines: state.cart, total: cartTotal(), stage: 'CONFIRMED', head: cr ? cr.name.toUpperCase() : 'YOUR ORDER' }); } return; }
+      if (!act) {
+        // latest order is done or cancelled: drop any stale cart left over from it (e.g. synced from another tab/device)
+        const done = orders.find((o) => o.stage === 'DELIVERED' || o.status === 'CANCELLED');
+        if (done && state.cart.length) {
+          const cr = cartRest();
+          if (cr && done.restaurantName && cr.name.toLowerCase() === String(done.restaurantName).toLowerCase()) { state.cart = []; persist(); }
+        }
+        const next = `idle:${done ? `${done.orderId}:${done.stage || done.status}` : 'none'}:${state.cart.length}`;
+        if (sig !== next) { sig = next; const cr = cartRest(); slot.innerHTML = receiptHtml({ lines: state.cart, total: cartTotal(), stage: 'CONFIRMED', head: cr ? cr.name.toUpperCase() : 'YOUR ORDER' }); }
+        return;
+      }
       const o = await api(`/orders/${encodeURIComponent(act.orderId)}`);
       const s = `${o.orderId || act.orderId}:${o.stage}:${o.totalMinor}:${o.items.length}`;
       if (s === sig) return;
@@ -449,7 +459,7 @@ function renderCheckout() {
       await savePrefs(form);
       state.checkoutKey ||= crypto.randomUUID();
       const d = await api('/orders', { method: 'POST', headers: { 'Idempotency-Key': state.checkoutKey }, body: { restaurantId: cr.id, items: state.cart.map((l) => ({ itemId: l.itemId, qty: l.qty, modifiers: l.modifiers })), address, payment: form.elements.payment.value } });
-      state.cart = []; persist(); location.hash = `order/${d.orderId}`;
+      state.cart = []; state.checkoutKey = null; persist(); location.hash = `order/${d.orderId}`;
     } catch (err) { $('#coerr').textContent = err.message; b.disabled = false; }
   };
 }
@@ -668,25 +678,83 @@ async function mountTrackMap(el, o) {
 }
 async function renderOrder(id) {
   main.innerHTML = '<div class="skel" style="margin-top:20px"></div>';
-  let last = null, mm = null;
+  let mm = null, built = false, lastStage = null, typeTimer = 0;
+  const setHeading = (o) => {
+    const sm = $('#osmall'), hd = $('#otitle');
+    if (!sm || !hd) return;
+    const small = o.restaurantName || 'Gather Kitchen', text = o.stage === 'CONFIRMED' ? 'Order placed' : stageLabel[o.stage] || 'Order';
+    if (sm.textContent !== small) sm.textContent = small;
+    if (hd.dataset.txt === text) return;
+    hd.dataset.txt = text;
+    clearInterval(typeTimer);
+    // Fade and blur out, then type the new status in, sharpening as it lands.
+    hd.classList.add('swap');
+    setTimeout(() => {
+      if (!document.contains(hd)) return;
+      hd.textContent = '';
+      hd.classList.remove('swap');
+      hd.classList.add('typing');
+      let i = 0;
+      typeTimer = setInterval(() => {
+        i += 1;
+        hd.textContent = text.slice(0, i);
+        if (i >= text.length) { clearInterval(typeTimer); typeTimer = 0; hd.classList.remove('typing'); }
+      }, 36);
+    }, 190);
+  };
+  // Waypoint-style pill floating on the map: one element, text swapped in place.
+  const pill = (htmlText) => {
+    const el = $('#teta');
+    if (!el) return;
+    if (!htmlText) { el.hidden = true; el.innerHTML = ''; el.dataset.txt = ''; return; }
+    el.hidden = false;
+    if (el.dataset.txt !== htmlText) { el.dataset.txt = htmlText; el.innerHTML = htmlText; }
+  };
+  const refreshEta = async (o) => {
+    if (o.status === 'CANCELLED' || o.stage === 'DELIVERED') return pill('');
+    if (o.stage === 'OUT_FOR_DELIVERY' && Number.isFinite(o.driver?.lat)) {
+      try {
+        const e = await api(`/geo/route?fromLat=${o.driver.lat}&fromLng=${o.driver.lng}&toLat=${o.address.lat}&toLng=${o.address.lng}`);
+        pill(`${icon('bike', 16)}<span><b>${h(o.driver.name || 'Your partner')}</b> · about ${e.driveMin} min away${e.source === 'tomtom' ? ' · live traffic' : ''}</span>`);
+      } catch { /* keep the last estimate */ }
+    } else {
+      try {
+        const e = await api(`/eta?restaurantId=${encodeURIComponent(o.restaurantId)}&lat=${o.address.lat}&lng=${o.address.lng}`);
+        pill(`${icon('clock', 16)}<span>Arriving in about <b>${e.totalMin} min</b> · ${km(e.distanceM)}${e.source === 'tomtom' ? ' · live traffic' : ''}</span>`);
+      } catch { /* keep the last estimate */ }
+    }
+  };
+  const renderDetails = (o) => {
+    const bad = o.status === 'CANCELLED';
+    const d = $('#odetails');
+    if (!d) return;
+    d.innerHTML = `${receiptHtml({ lines: o.items.map((i) => ({ ...i })), total: o.totalMinor, stage: bad ? 'CONFIRMED' : o.stage, flat: true, head: `ORDER ${id.slice(0, 8).toUpperCase()}` })}<div class="panel" style="margin-top:18px"><div class="row"><span>${icon('pin', 16)}Delivering to</span><span style="text-align:right;max-width:60%">${h(o.address.line)}</span></div><div class="row"><span>${icon('bike', 16)}Partner</span><span>${h(o.driver?.name || '')}</span></div><div class="row"><span>${icon(o.payment?.method === 'cod' ? 'cash' : 'card', 16)}Payment</span><span>${h(o.payment?.status === 'REFUNDED' ? 'Refunded' : o.payment?.status === 'VOIDED' ? 'Not charged' : o.payment?.label || '')}</span></div>${o.stage === 'CONFIRMED' ? `<button class="btn sec sm" id="cancel" style="margin-top:12px">${icon('x', 18)}Cancel order</button>` : ''}</div>${o.stage === 'DELIVERED' ? '<div class="panel" id="rvpanel" style="margin-top:18px"></div>' : ''}`;
+    const cb = $('#cancel');
+    if (cb) cb.onclick = async () => { if (!confirm('Cancel this order?')) return; cb.disabled = true; try { await api(`/orders/${id}/cancel`, { method: 'POST', body: { reason: 'Changed my mind' } }); toast('Order cancelled'); await refresh(); } catch (err) { toast(err.message); cb.disabled = false; } };
+    const fillReview = () => { const p2 = $('#rvpanel'); if (!p2) return; p2.innerHTML = reviewFormHtml(o, state.reviews?.[o.orderId]); bindReview(p2, o.orderId, fillReview); };
+    if ($('#rvpanel')) loadMyReviews().then(fillReview);
+  };
   const refresh = async () => {
     const o = await api(`/orders/${encodeURIComponent(id)}`);
     if (!location.hash.startsWith(`#order/${id}`)) return;
-    if (last !== `${o.stage}:${o.ahead}`) {
-      last = `${o.stage}:${o.ahead}`;
-      const bad = o.status === 'CANCELLED';
-      main.innerHTML = `<h1 class="page-title"><small>${h(o.restaurantName || 'Gather Kitchen')}</small>${h(o.stage === 'CONFIRMED' ? 'Order placed' : stageLabel[o.stage] || 'Order')}</h1>${o.ahead > 0 && !bad ? `<p class="qline big">${icon('receipt', 20)}<span>${o.ahead} ${o.ahead === 1 ? 'order is' : 'orders are'} ahead of yours.</span></p>` : ''}${o.group ? `<p class="qline">${icon('users', 18)}<span>Group order for ${o.group.shares.length} ${o.group.shares.length === 1 ? 'person' : 'people'}.</span></p>` : ''}<p class="qline" id="teta"></p><div class="two"><div>${receiptHtml({ lines: o.items.map((i) => ({ ...i })), total: o.totalMinor, stage: bad ? 'CONFIRMED' : o.stage, flat: true, head: `ORDER ${id.slice(0, 8).toUpperCase()}` })}<div class="panel" style="margin-top:18px"><div class="row"><span>${icon('pin', 16)}Delivering to</span><span style="text-align:right;max-width:60%">${h(o.address.line)}</span></div><div class="row"><span>${icon('bike', 16)}Partner</span><span>${h(o.driver?.name || '')}</span></div><div class="row"><span>${icon(o.payment?.method === 'cod' ? 'cash' : 'card', 16)}Payment</span><span>${h(o.payment?.status === 'REFUNDED' ? 'Refunded' : o.payment?.status === 'VOIDED' ? 'Not charged' : o.payment?.label || '')}</span></div>${o.stage === 'CONFIRMED' ? `<button class="btn sec sm" id="cancel" style="margin-top:12px">${icon('x', 18)}Cancel order</button>` : ''}</div>${o.stage === 'DELIVERED' ? '<div class="panel" id="rvpanel" style="margin-top:18px"></div>' : ''}</div><div id="tmap" class="map"></div></div>`;
+    const bad = o.status === 'CANCELLED';
+    if (!built) {
+      built = true;
+      main.innerHTML = `<h1 class="page-title"><small id="osmall"></small><span id="otitle" data-txt=""></span></h1><p class="qline big" id="oq" hidden></p><p class="qline" id="ogroup" hidden></p><div class="two"><div id="odetails"></div><div class="mapw"><div id="tmap" class="map"></div><div class="etapill" id="teta" hidden></div></div></div>`;
       mm = await mountTrackMap($('#tmap'), o);
-      const fillReview = () => { const p = $('#rvpanel'); if (!p) return; p.innerHTML = reviewFormHtml(o, state.reviews?.[o.orderId]); bindReview(p, o.orderId, fillReview); };
-      if ($('#rvpanel')) { await loadMyReviews(); fillReview(); }
-      const te = $('#teta');
-      if (te) {
-        if (bad || o.stage === 'DELIVERED') te.innerHTML = '';
-        else if (o.stage === 'OUT_FOR_DELIVERY' && Number.isFinite(o.driver?.lat)) api(`/geo/route?fromLat=${o.driver.lat}&fromLng=${o.driver.lng}&toLat=${o.address.lat}&toLng=${o.address.lng}`).then((e) => { const el = $('#teta'); if (el) el.innerHTML = `${icon('bike', 18)}<span>${h(o.driver.name || 'Your partner')} is about ${e.driveMin} min away${e.source === 'tomtom' ? ' · live traffic' : ''}.</span>`; }).catch(() => {});
-        else api(`/eta?restaurantId=${encodeURIComponent(o.restaurantId)}&lat=${o.address.lat}&lng=${o.address.lng}`).then((e) => { const el = $('#teta'); if (el) el.innerHTML = `${icon('clock', 18)}<span>Arriving in about ${e.totalMin} min · ${km(e.distanceM)}${e.source === 'tomtom' ? ' · live traffic' : ''}.</span>`; }).catch(() => {});
-      }
-      const cb = $('#cancel'); if (cb) cb.onclick = async () => { if (!confirm('Cancel this order?')) return; cb.disabled = true; try { await api(`/orders/${id}/cancel`, { method: 'POST', body: { reason: 'Changed my mind' } }); toast('Order cancelled'); last = null; await refresh(); } catch (err) { toast(err.message); cb.disabled = false; } };
-    } else if (mm?.moveDriver && Number.isFinite(o.driver?.lat)) { mm.moveDriver(o.driver.lat, o.driver.lng); }
+      renderDetails(o);
+    }
+    setHeading(o);
+    const oq = $('#oq');
+    if (oq) { const show = o.ahead > 0 && !bad; oq.hidden = !show; if (show) oq.innerHTML = `${icon('receipt', 20)}<span>${o.ahead} ${o.ahead === 1 ? 'order is' : 'orders are'} ahead of yours.</span>`; }
+    const og = $('#ogroup');
+    if (og) { const show = !!o.group; og.hidden = !show; if (show) og.innerHTML = `${icon('users', 18)}<span>Group order for ${o.group.shares.length} ${o.group.shares.length === 1 ? 'person' : 'people'}.</span>`; }
+    if (o.stage !== lastStage) {
+      if (lastStage !== null) renderDetails(o);
+      lastStage = o.stage;
+    }
+    refreshEta(o);
+    if (mm?.moveDriver && Number.isFinite(o.driver?.lat)) mm.moveDriver(o.driver.lat, o.driver.lng);
   };
   await refresh();
   state.poller = setInterval(() => { if (!document.hidden) refresh().catch(() => toast('Could not refresh. Retrying.')); }, 5000);
