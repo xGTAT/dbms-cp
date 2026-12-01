@@ -518,3 +518,5 @@ h3.sub{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.
 
 .gactbar>.hint{background:#fff;border-radius:99px;padding:6px 14px;display:table;margin:8px auto 0;box-shadow:0 6px 18px rgba(16,35,26,.12)}
 @media(max-width:700px){.gactbar{bottom:calc(76px + env(safe-area-inset-bottom))}.gactbar .gin{padding:8px;border-radius:20px;gap:8px}.gactbar .gin .btn{flex:1 1 auto;min-width:0;padding-left:14px;padding-right:14px}.gactbar .gin .btn.sec.sm{flex:0 0 auto}.gactbar>.hint{display:none}}
+
+@media(min-width:701px){.gactbar{width:fit-content;max-width:100%;margin-left:auto;margin-right:auto}.gactbar .gin{padding:8px;gap:8px;border-radius:99px}.gactbar .gin .btn{flex:0 0 auto;padding-left:26px;padding-right:26px}.gactbar .gin .btn.sec.sm{padding-left:20px;padding-right:20px}}
