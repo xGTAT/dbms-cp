@@ -10,8 +10,8 @@ const state = {
 };
 state.cart = Array.isArray(state.cart) ? state.cart.filter((l) => l && typeof l.itemId === 'string' && typeof l.restaurantId === 'string' && Number.isInteger(l.qty) && l.qty > 0 && l.qty <= 20 && Number.isFinite(l.unitMinor) && Array.isArray(l.modifiers)) : [];
 
-const CATS = [['grid', 'All', ''], ['cup', 'Cafe', 'cafe'], ['spice', 'Misal', 'misal'], ['bowl', 'South Indian', 'south indian'], ['home', 'Thali', 'thali'], ['burger', 'Burgers', 'burger'], ['bread', 'Bakery', 'bakery'], ['grill', 'Grills', 'grill']]
-const CRAVE = [['Misal pav', 'Misal', '/assets/places/bhadait-misal.jpg'], ['Irani cafe', 'Cafe', '/assets/places/cafe-goodluck.jpg'], ['South Indian', 'South Indian', '/assets/places/vaishali.jpg'], ['Thali and veg', 'Thali', '/assets/places/badshah.jpg'], ['Grills', 'Grills', '/assets/places/barbecue-nation.jpg'], ['Bakery', 'Bakery', '/assets/places/german-bakery.jpg']];
+const CATS = [['grid', 'All', ''], ['cup', 'Cafe', 'cafe'], ['spice', 'Misal', 'misal'], ['home', 'Thali', 'thali'], ['cup', 'Desserts', 'dessert'], ['bread', 'Bakery', 'bakery'], ['grill', 'Grills', 'grill']]
+const CRAVE = [['Misal pav', 'Misal', '/assets/places/bhadait-misal.jpg'], ['Parsi and Irani cafes', 'Cafe', '/assets/places/dorabjee.jpg'], ['Thali and veg', 'Thali', '/assets/places/badshah.jpg'], ['Mastani and sweets', 'Desserts', '/assets/places/sujata.jpg'], ['Grills', 'Grills', '/assets/places/barbecue-nation.jpg'], ['Bakery', 'Bakery', '/assets/places/german-bakery.jpg']];
 const catCount = (cat) => { const c = CATS.find((x) => x[1] === cat); return state.restaurants.filter((r) => c && (c[2] ? (r.cuisine || []).join(' ').toLowerCase().includes(c[2]) : true)).length; };;
 const cuisineIcon = (r) => { const c = (r.cuisine || []).join(' ').toLowerCase(); return c.includes('pizza') ? 'pizza' : c.includes('burger') ? 'burger' : c.includes('cafe') ? 'cup' : c.includes('bak') ? 'bread' : c.includes('grill') ? 'grill' : c.includes('misal') ? 'spice' : c.includes('south') ? 'bowl' : r.veg ? 'leaf' : 'store'; };
 const typeLabel = { pizza: 'Pizza', drink: 'Drinks', side: 'Sides', dessert: 'Desserts', parcel_service: 'Parcels' };

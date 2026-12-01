@@ -13,7 +13,7 @@ try {
   else { await menu.seed({menuItems,stockLevels}); console.log(`Catalog inserted: ${menuItems.length} items, ${stockLevels.length} stock rows.`); }
   // Listed places are refreshed from the catalog on every run; the house kitchen is only created when missing.
   for (const r of restaurants) if (r.kind === 'listed' || !(await menu.getRestaurant(r._id))) await menu.putRestaurant(r);
-  const retired = ['rest_dominos', 'rest_pizza_hut'];
+  const retired = ['rest_dominos', 'rest_pizza_hut', 'rest_vaishali', 'rest_goodluck', 'rest_roopali', 'rest_wadeshwar', 'rest_burger_king', 'rest_mcdonalds', 'rest_subway'];
   for (const id of retired) { const r = await menu.getRestaurant(id); if (r && r.status !== 'hidden') await menu.putRestaurant({ ...r, status: 'hidden' }); }
   const wanted = new Set(allMenuItems().map((i) => i._id));
   for (const id of [...restaurants.filter((r) => r.kind === 'listed').map((r) => r._id), ...retired]) for (const it of await menu.getMenu(id)) if (!wanted.has(it._id)) await menu.removeItem(it._id);
