@@ -397,7 +397,7 @@ async function showPin(form) {
     map.addSource('gt-pick', { type: 'geojson', data: pinGeo(point()) });
     map.addLayer({ id: 'gt-pick-l', type: 'circle', source: 'gt-pick', paint: { 'circle-radius': 9, 'circle-color': '#d93025', 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 3 } });
   };
-  map.loaded() ? ready() : map.on('load', ready);
+  m.ready.then(ready);
   map.on('click', (ev) => { set({ lat: ev.lngLat.lat, lng: ev.lngLat.lng }); update(ev.lngLat); });
   box._picker = { map, set };
 }
@@ -516,7 +516,10 @@ async function osmMap(el, center, zoom = 14, onFail = null) {
   map.addControl(new ml.NavigationControl({ showCompass: false }), 'top-right');
   el.append(mapCredit());
   if (onFail) setTimeout(() => { if (!map.loaded() && el.isConnected) { map.remove(); onFail(); } }, 10000);
-  return { ml, map };
+  // 'load' fires only once per style and loaded() flips false while tiles stream,
+  // so every overlay must gate on this one promise, never on a fresh 'load' wait.
+  const ready = new Promise((res) => { if (map.loaded()) res(); else map.once('load', res); });
+  return { ml, map, ready };
 }
 function staticMapFallback(el, point) {
   if (!el) return;
@@ -529,10 +532,12 @@ function staticMapFallback(el, point) {
 }
 /* Swiggy/Zomato-style rider: a delivery-bike icon on a circular badge, drawn once
    on a canvas and rotated with the direction of travel. */
-const riderBadge = (map) => new Promise((resolve) => {
+const riderBadge = (map, ready) => new Promise((resolve) => {
   // Images can only be registered after the style has loaded.
   if (map.hasImage('rider')) return resolve();
-  if (!map.loaded()) { map.once('load', () => riderBadge(map).then(resolve)); setTimeout(resolve, 8000); return; }
+  if (!ready) return resolve();
+  Promise.race([ready, new Promise((r) => setTimeout(r, 12000))]).then(() => {
+  if (map.hasImage('rider')) return resolve();
   const size = 64, cv = document.createElement('canvas'); cv.width = cv.height = size;
   const x = cv.getContext('2d');
   x.beginPath(); x.arc(size / 2, size / 2, size / 2 - 4, 0, Math.PI * 2); x.fillStyle = '#e5412d'; x.fill();
@@ -541,7 +546,9 @@ const riderBadge = (map) => new Promise((resolve) => {
   const im = new Image();
   im.onload = () => { x.drawImage(im, size / 2 - 17, size / 2 - 17, 34, 34); done(); };
   im.onerror = done;
-  im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(icon('bike', 34).replace('<svg ', '<svg fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" '));
+  // Data-URL SVGs only decode when the root element carries the SVG namespace.
+  im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(icon('bike', 34).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" '));
+  });
 });
 /* Walk a road polyline by fraction of its length, with the bearing of the segment
    under the rider. Flat-earth math is fine at city scale. */
@@ -582,9 +589,9 @@ async function mountTrackMap(el, o) {
   el.hidden = false; el.innerHTML = '';
   const m = await osmMap(el, from || o.address, 14, () => staticMapFallback(el, o.address));
   if (!m) { staticMapFallback(el, o.address); return null; }
-  const { ml, map } = m;
+  const { ml, map, ready } = m;
   new ResizeObserver(() => map.resize()).observe(el);
-  await riderBadge(map);
+  await riderBadge(map, ready);
   const dpos = Number.isFinite(o.driver?.lat) ? { lat: o.driver.lat, lng: o.driver.lng } : from;
   const pt = (pnt, k, extra = {}) => ({ type: 'Feature', properties: { k, ...extra }, geometry: { type: 'Point', coordinates: [pnt.lng, pnt.lat] } });
   const anim = { nav: null, outAt: 0, driveSec: 0, timer: 0 };
@@ -607,7 +614,7 @@ async function mountTrackMap(el, o) {
       map.addLayer({ id: 'gt-driver-l', type: 'symbol', source: 'gt-driver', layout: { 'icon-image': 'rider', 'icon-size': 1, 'icon-rotate': ['-', ['get', 'bearing'], 90], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
     }
   };
-  map.loaded() ? draw() : map.on('load', draw);
+  ready.then(draw);
   if (from) {
     try {
       const rt = await api(`/geo/route?fromLat=${from.lat}&fromLng=${from.lng}&toLat=${o.address.lat}&toLng=${o.address.lng}`);
@@ -616,7 +623,7 @@ async function mountTrackMap(el, o) {
         if (!map.getLayer('gt-route-l')) map.addLayer({ id: 'gt-route-l', type: 'line', source: 'gt-route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: rt.source === 'tomtom' ? { 'line-color': MAP_INK, 'line-width': 5 } : { 'line-color': '#C94A1B', 'line-width': 4, 'line-dasharray': [2, 2] } }, map.getLayer('gt-pins-l') ? 'gt-pins-l' : undefined);
         map.fitBounds(new ml.LngLatBounds([from.lng, from.lat], [o.address.lng, o.address.lat]), { padding: 80, maxZoom: 15 });
       };
-      map.loaded() ? drawRoute() : map.on('load', drawRoute);
+      ready.then(drawRoute);
       // Real-time ride: the rider's clock starts when the order went out, the route
       // time is the same estimate the customer saw, and each server position poll
       // re-anchors the animation so it can never drift.
