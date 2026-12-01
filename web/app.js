@@ -26,7 +26,7 @@ const PREF_LABELS = { leave_door: 'Leave at the door', no_bell: "Don't ring the 
 const PREF_ORDER = ['leave_door', 'no_bell', 'leave_guard', 'hand_over', 'call_arrival', 'no_call', 'no_cutlery'];
 const prefTags = (p) => { const d = (p?.delivery || []).filter((x) => PREF_LABELS[x]); return d.length || p?.note ? `<div class="prefln">${d.map((x) => `<span class="tag wait">${h(PREF_LABELS[x])}</span>`).join('')}${p?.note ? `<span class="tag wait">${h(p.note)}</span>` : ''}</div>` : ''; };
 const prefsForm = (p = {}) => { const d = new Set(p.delivery || []); return `<fieldset class="og"><legend>${icon('bike', 18)}Delivery preferences</legend>${PREF_ORDER.map((k) => `<label class="opt2"><span><input type="checkbox" name="pref" value="${k}" ${d.has(k) ? 'checked' : ''}>${h(PREF_LABELS[k])}</span></label>`).join('')}<label class="fld"><span>${icon('edit', 18)}Delivery note <small class="opt">Optional</small></span><input name="prefnote" maxlength="200" placeholder="For example: the gate is shared with the next house" value="${h(p.note || '')}"></label></fieldset>`; };
-const readPrefs = (form) => ({ delivery: $$('input[name=pref]:checked', form).map((i) => i.value), note: String(form.elements.prefnote?.value || '').slice(0, 200) });
+const readPrefs = (form) => ({ delivery: $$('input[name=pref]:checked', form).map((i) => i.value), note: String(form.elements.prefnote?.value || '').slice(0, 200), payment: $('input[name=paypref]:checked', form)?.value || state.user?.prefs?.payment || 'mock' });
 function bindPrefs(form) { $$('input[name=pref]', form).forEach((i) => i.addEventListener('change', () => { if (!i.checked) return; const other = i.value === 'call_arrival' ? 'no_call' : i.value === 'no_call' ? 'call_arrival' : null; const o = other && $(`input[name=pref][value="${other}"]`, form); if (o) o.checked = false; })); }
 async function savePrefs(form) { const d = await api('/me/prefs', { method: 'PUT', body: readPrefs(form) }); state.user = { ...state.user, prefs: d.prefs }; }
 const PREF_ICONS = { leave_door: 'door', no_bell: 'bellx', leave_guard: 'users', hand_over: 'user', call_arrival: 'phone', no_call: 'phonex', no_cutlery: 'cutlery' };
@@ -152,6 +152,27 @@ function drawChip(page) {
   acc.setAttribute('aria-label', state.user ? 'Account and settings' : 'Sign in');
   acc.classList.toggle('on', page === 'account' || page === 'settings');
   chip.onclick = () => toggleLocMenu();
+  acc.onclick = () => toggleAccMenu();
+}
+function toggleAccMenu() {
+  if (!state.user) { location.hash = 'account'; return; }
+  let menu = $('#accmenu');
+  if (menu?.classList.contains('open')) { menu.classList.remove('open'); return; }
+  if (!menu) {
+    menu = document.createElement('div'); menu.id = 'accmenu'; menu.setAttribute('role', 'menu'); document.body.appendChild(menu);
+    document.addEventListener('click', (ev) => { if (menu.classList.contains('open') && !menu.contains(ev.target) && !ev.target.closest('#accbtn')) menu.classList.remove('open'); });
+    addEventListener('keydown', (ev) => { if (ev.key === 'Escape') menu.classList.remove('open'); });
+  }
+  const item = (href, ic, label) => `<a class="am-item" role="menuitem" href="${href}">${icon(ic, 20)}<span>${label}</span></a>`;
+  menu.innerHTML = `<div class="am-sec"><div class="am-lab">Activity</div>${item('#orders', 'receipt', 'My orders')}${item('#favorites', 'heart', 'My favorites')}</div>`
+    + `<div class="am-sep"></div><div class="am-sec"><div class="am-lab">Addresses</div>${item('#account', 'pin', 'Saved addresses')}</div>`
+    + `<div class="am-sep"></div><div class="am-sec"><div class="am-lab">Account</div>${item('#settings', 'gear', 'Settings')}<button type="button" class="am-item danger" role="menuitem" id="am-out">${icon('logout', 20)}<span>Sign out</span></button></div>`;
+  const r = $('#accbtn').getBoundingClientRect();
+  menu.style.top = `${r.bottom + 8}px`;
+  menu.style.right = `${Math.max(12, innerWidth - r.right - 10)}px`;
+  requestAnimationFrame(() => menu.classList.add('open'));
+  $$('#accmenu a.am-item').forEach((x) => x.addEventListener('click', () => menu.classList.remove('open')));
+  $('#am-out').onclick = async () => { menu.classList.remove('open'); await api('/auth/logout', { method: 'POST', body: {} }); state.user = null; localStorage.setItem('gather-logout', String(Date.now())); shell('account'); location.hash = 'account'; };
 }
 function useCurrentLocation() {
   const chip = $('#locchip');
@@ -163,6 +184,22 @@ function useCurrentLocation() {
     saveSelAddr(null); saveHere(q); chip.classList.remove('busy'); drawChip(); dispatchEvent(new Event('gather:here'));
   }, () => { chip.classList.remove('busy'); toast('Could not get your location. Allow location access and try again.', 'bad'); }, { enableHighAccuracy: false, timeout: 10000 });
 }
+function flyToCart(fromEl) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const cart = $('#cart-button'); if (!fromEl || !cart) return;
+  const a = fromEl.getBoundingClientRect(); const b = cart.getBoundingClientRect();
+  const dot = document.createElement('div'); dot.className = 'flydot';
+  dot.style.left = `${a.left + a.width / 2}px`; dot.style.top = `${a.top + a.height / 2}px`;
+  document.body.appendChild(dot);
+  const dx = b.left + b.width / 2 - (a.left + a.width / 2); const dy = b.top + b.height / 2 - (a.top + a.height / 2);
+  const an = dot.animate([
+    { transform: 'translate(0,0) scale(1)', opacity: 1, offset: 0 },
+    { transform: `translate(${dx * 0.55}px,${dy - 90}px) scale(.8)`, opacity: 1, offset: 0.55 },
+    { transform: `translate(${dx}px,${dy}px) scale(.4)`, opacity: 0.9, offset: 1 },
+  ], { duration: 450, easing: 'cubic-bezier(.3,.7,.4,1)' });
+  an.onfinish = () => { dot.remove(); cart.classList.remove('pop'); void cart.offsetWidth; cart.classList.add('pop'); };
+}
+
 function toggleLocMenu() {
   let menu = $('#locmenu');
   if (menu?.classList.contains('open')) { menu.classList.remove('open'); return; }
@@ -414,6 +451,7 @@ async function renderRestaurant(id) {
   const bindMenu = () => {
     bindSteppers(main, refresh);
     $$('[data-add]', main).forEach((b) => b.onclick = () => {
+      flyToCart(b);
       const item = items.find((i) => i._id === b.dataset.add);
       guardRestaurant(rest, () => needsChoices(item) ? customize(item, rest, refresh) : (addLine(item, rest, [], 1, item.basePrice), refresh()));
     });
@@ -442,7 +480,7 @@ function customize(item, rest, done, onAdd) {
     ev.preventDefault(); const mods = [];
     for (let idx = 0; idx < groups.length; idx++) { const g = groups[idx], sel = $$(`[name="g${idx}"]:checked`, modal); if ((g.required && sel.length < 1) || sel.length > (g.max || 20)) { $('#cerr').textContent = `Check ${g.name}.`; return; } sel.forEach((i) => mods.push({ group: g.name, optionId: i.value })); }
     if (onAdd) { Promise.resolve(onAdd(mods, qty)).then(() => { modal.close(); toast(`${item.name} added`); }).catch((err) => { $('#cerr').textContent = err.message; }); return; }
-    addLine(item, rest, mods, qty, price()); modal.close(); done?.(); toast(`${item.name} added`);
+    flyToCart($('#cadd')); addLine(item, rest, mods, qty, price()); modal.close(); done?.(); toast(`${item.name} added`);
   };
 }
 
@@ -518,13 +556,14 @@ function renderCheckout() {
   if (!state.user) { location.hash = 'account?next=checkout'; return; }
   if (!state.cart.length) { location.hash = 'cart'; return; }
   const cr = cartRest(), total = cartTotal(), due = total + gstOf(total);
+  const payPref = state.user.prefs?.payment === 'cod' ? 'cod' : 'mock';
   const addrs = state.user.addresses || [];
   let sel = selAddr();
   if (sel && addrs.length && !addrs.some((a) => a.id === sel.id)) sel = null;
   if (!sel && addrs.length) sel = addrs[0];
   if (sel) saveSelAddr(sel);
   const addrRow = (a) => `<label class="acard pick ${sel?.id === a.id ? 'on' : ''}"><input type="radio" name="addr" value="${h(a.id)}" ${sel?.id === a.id ? 'checked' : ''} hidden><span class="aic">${icon(addrLabelIcon(a.label), 20)}</span><div class="ab"><b>${h(a.label)}</b><small>${h(a.line)}</small></div><i class="ck">${icon('check', 16)}</i></label>`;
-  main.innerHTML = `<h1 class="page-title"><small>${h(cr.name)}</small>Checkout</h1><div class="two"><form class="panel" id="co"><h3 class="sub">${icon('pin', 20)}Deliver to</h3><div id="coaddr">${addrs.length ? addrs.map(addrRow).join('') : `<p class="hint">No saved addresses yet. Add one to your account first.</p>`}<a class="lnk" href="#account?next=checkout">${icon('plus', 14)}Add a new address</a></div>${prefsCards(state.user.prefs || {})}<label class="fld" style="margin-top:14px"><span>${icon('edit', 18)}Delivery note <small class="opt">Optional</small></span><input name="prefnote" maxlength="200" placeholder="For example: the gate is shared with the next house" value="${h(state.user.prefs?.note || '')}"></label><p class="err" id="coerr" role="alert"></p></form><div>${receiptHtml({ lines: state.cart, total: due, tax: gstOf(total), stage: 'CONFIRMED', flat: true, head: cr.name.toUpperCase(), rail: false, extra: '<div id="rqueue"></div>', eta: true })}<div class="payrow" id="payrow"><label class="payc on"><input type="radio" name="payment" value="mock" checked hidden><span>${icon('card', 20)}Pay now</span></label><label class="payc"><input type="radio" name="payment" value="cod" hidden><span>${icon('cash', 20)}Cash on delivery</span></label></div><button class="btn big" id="place" type="button">${icon('card', 20)}Place order · ${money(due)}</button></div></div>`;
+  main.innerHTML = `<h1 class="page-title"><small>${h(cr.name)}</small>Checkout</h1><div class="two"><form class="panel" id="co"><h3 class="sub">${icon('pin', 20)}Deliver to</h3><div id="coaddr">${addrs.length ? addrs.map(addrRow).join('') : `<p class="hint">No saved addresses yet. Add one to your account first.</p>`}<a class="lnk" href="#account?next=checkout">${icon('plus', 14)}Add a new address</a></div>${prefsCards(state.user.prefs || {})}<label class="fld" style="margin-top:14px"><span>${icon('edit', 18)}Delivery note <small class="opt">Optional</small></span><input name="prefnote" maxlength="200" placeholder="For example: the gate is shared with the next house" value="${h(state.user.prefs?.note || '')}"></label><p class="err" id="coerr" role="alert"></p></form><div>${receiptHtml({ lines: state.cart, total: due, tax: gstOf(total), stage: 'CONFIRMED', flat: true, head: cr.name.toUpperCase(), rail: false, extra: '<div id="rqueue"></div>', eta: true })}<div class="payrow" id="payrow"><label class="payc ${payPref === 'mock' ? 'on' : ''}"><input type="radio" name="payment" value="mock" ${payPref === 'mock' ? 'checked' : ''} hidden><span>${icon('card', 20)}Pay now</span></label><label class="payc ${payPref === 'cod' ? 'on' : ''}"><input type="radio" name="payment" value="cod" ${payPref === 'cod' ? 'checked' : ''} hidden><span>${icon('cash', 20)}Cash on delivery</span></label></div><button class="btn big" id="place" type="button">${icon(payPref === 'cod' ? 'cash' : 'card', 20)}Place order · ${money(due)}</button></div></div>`;
   const form = $('#co'); bindPrefCards(form);
   const paintPay = () => { const v = $('#payrow input:checked')?.value || 'mock'; $$('#payrow .payc').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked)); $('#place').innerHTML = `${icon(v === 'cod' ? 'cash' : 'card', 20)}Place order · ${money(due)}`; };
   $$('#payrow input[name=payment]').forEach((r) => r.addEventListener('change', paintPay));
@@ -575,7 +614,7 @@ function renderAccount() {
   if (state.user) {
     const addrCard = (a) => `<div class="acard"><span class="aic">${icon(addrLabelIcon(a.label), 20)}</span><div class="ab"><b>${h(a.label)}</b><small>${h(a.line)}</small><small>${h(a.phone)}</small></div><button type="button" class="ib" data-aed="${h(a.id)}" aria-label="Edit ${h(a.label)}">${icon('edit', 18)}</button><button type="button" class="ib del" data-adel="${h(a.id)}" aria-label="Delete ${h(a.label)}">${icon('trash', 18)}</button></div>`;
     const addrFormHtml = (a = {}) => `<form id="addrf" class="aform"><div class="seg segs">${['Home', 'Work', 'Other'].map((l) => `<button type="button" class="${(a.label || 'Home') === l ? 'on' : ''}" data-lbl="${l}">${icon(addrLabelIcon(l), 16)}${l}</button>`).join('')}</div><input type="hidden" name="label" value="${h(a.label || 'Home')}">${addressFields(a)}<p class="err" id="adrerr" role="alert"></p><div class="rvacts"><button class="btn sm" type="submit">${a.id ? 'Save changes' : 'Save address'}</button><button type="button" class="btn sm sec" id="adrcancel">Cancel</button></div></form>`;
-    main.innerHTML = `<h1 class="page-title"><small>${h(state.user.email)}</small>Hello, ${h(state.user.name.split(' ')[0])}</h1><div class="two even"><div class="panel"><h3 class="sub">${icon('pin', 20)}Saved addresses</h3><div id="alist">${(state.user.addresses || []).length ? state.user.addresses.map(addrCard).join('') : `<p class="hint">No saved addresses yet. Add one for one-tap checkout.</p>`}</div><button class="btn sec sm" id="aadd" style="margin-top:10px">${icon('plus', 18)}Add a new address</button><div id="aform"></div></div><div class="panel"><a class="btn sec" href="#orders">${icon('receipt', 18)}Orders</a><a class="btn sec" href="#settings">${icon('gear', 18)}Settings</a>${state.user.role === 'business' ? `<a class="btn sec" href="#business/dashboard">${icon('store', 18)}My restaurant</a>` : ''}<button class="btn danger" id="out">${icon('logout', 18)}Sign out</button></div></div>`;
+    main.innerHTML = `<h1 class="page-title"><small>${h(state.user.email)}</small>Hello, ${h(state.user.name.split(' ')[0])}</h1><div class="panel" style="max-width:680px"><h3 class="sub">${icon('pin', 20)}Saved addresses</h3><div id="alist">${(state.user.addresses || []).length ? state.user.addresses.map(addrCard).join('') : `<p class="hint">No saved addresses yet. Add one for one-tap checkout.</p>`}</div><button class="btn sec sm" id="aadd" style="margin-top:10px">${icon('plus', 18)}Add a new address</button><div id="aform"></div></div>${state.user.role === 'business' ? `<div class="panel" style="max-width:680px"><a class="btn sec" href="#business/dashboard">${icon('store', 18)}My restaurant</a></div>` : ''}`;
     const wantsCheckout = new URLSearchParams(location.hash.split('?')[1]).get('next') === 'checkout';
     const bindAddrForm = (a) => {
       const f = $('#addrf'); if (!f) return;
@@ -608,7 +647,6 @@ function renderAccount() {
         toast('Address deleted'); renderAccount();
       } catch (err) { toast(err.message, 'bad'); }
     });
-    $('#out').onclick = async () => { await api('/auth/logout', { method: 'POST', body: {} }); state.user = null; localStorage.setItem('gather-logout', String(Date.now())); shell('account'); renderAccount(); };
     return;
   }
   let reg = false;
@@ -625,8 +663,29 @@ async function renderOrders() {
   const [{ orders }, gr] = await Promise.all([api('/orders'), api('/groups').catch(() => ({ groups: [] }))]);
   await loadMyReviews();
   const gl = gr.groups.filter((g) => g.status !== 'PLACED');
-  main.innerHTML = `<h1 class="page-title">Orders</h1>${gl.length ? `<div class="sech" style="font-size:22px">${icon('users', 24)}Group orders</div><div class="olist" style="margin-bottom:26px">${gl.map((g) => `<div class="o rv"><div><span class="statebar live">${g.status === 'LOCKED' ? 'Waiting for payments' : 'Open'}</span><b>${h(g.restaurantName)}</b><small>Hosted by ${h(g.hostName)} · ${g.memberCount} ${g.memberCount === 1 ? 'person' : 'people'}</small></div><a class="btn sm sec" href="#g/${h(g.code)}" aria-label="Open group order">${icon('arrow', 18)}</a></div>`).join('')}</div>` : ''}<div class="olist">${orders.length ? orders.map((o) => `<div class="o rv"><div><span class="statebar ${o.status === 'CANCELLED' ? 'bad' : ''}">${h(stageLabel[o.stage] || o.stage)}</span><b>${h(o.restaurantName || 'Gather Kitchen')}</b><small>${h(o.items.map((i) => `${i.qty} × ${i.name}`).join(', '))}</small><br><small>${when(o.createdAt)} · ${money(o.totalMinor)}</small></div><div class="acts2">${o.stage === 'DELIVERED' ? `<button class="btn sm sec" data-rvw="${o.orderId}">${state.reviews?.[o.orderId] ? `${icon('star', 16)}Your review (${state.reviews[o.orderId].rating}/5)` : `${icon('star', 16)}Write a review`}</button>` : ''}<a class="btn sm sec" href="#order/${o.orderId}" aria-label="Open order">${icon('arrow', 18)}</a></div></div>`).join('') : `<div class="empty">${icon('receipt', 44)}<h2>No orders yet</h2><a class="btn" href="#home">${icon('pin', 18)}Places</a></div>`}</div>`;
+  main.innerHTML = `<h1 class="page-title">Orders</h1>${gl.length ? `<div class="sech" style="font-size:22px">${icon('users', 24)}Group orders</div><div class="olist" style="margin-bottom:26px">${gl.map((g) => `<div class="o rv"><div><span class="statebar live">${g.status === 'LOCKED' ? 'Waiting for payments' : 'Open'}</span><b>${h(g.restaurantName)}</b><small>Hosted by ${h(g.hostName)} · ${g.memberCount} ${g.memberCount === 1 ? 'person' : 'people'}</small></div><a class="btn sm sec" href="#g/${h(g.code)}" aria-label="Open group order">${icon('arrow', 18)}</a></div>`).join('')}</div>` : ''}<div class="olist">${orders.length ? orders.map((o) => orderCardHtml(o)).join('') : `<div class="empty">${icon('receipt', 44)}<h2>No orders yet</h2><a class="btn" href="#home">${icon('pin', 18)}Places</a></div>`}</div>`;
   $$('[data-rvw]').forEach((b) => b.onclick = () => { const o = orders.find((x) => x.orderId === b.dataset.rvw); if (!o) return; openModal(reviewFormHtml(o, state.reviews?.[o.orderId])); bindReview(modalBody, o.orderId, () => { modal.close(); renderOrders(); }); });
+  $$('[data-rvdel]').forEach((b) => b.onclick = async () => {
+    if (!b.dataset.arm) { b.dataset.arm = '1'; b.innerHTML = `${icon('trash', 14)}Tap again to delete`; setTimeout(() => { if (b.isConnected) { delete b.dataset.arm; b.innerHTML = `${icon('trash', 14)}Delete review`; } }, 3000); return; }
+    b.disabled = true;
+    try { await api(`/orders/${b.dataset.rvdel}/review`, { method: 'DELETE', body: {} }); toast('Review deleted'); await loadMyReviews(); renderOrders(); } catch (err) { toast(err.message, 'bad'); b.disabled = false; }
+  });
+  reveal(main);
+}
+const restOf = (o) => state.restaurants.find((r) => r._id === o.restaurantId);
+const thumbFor = (o) => { const r = restOf(o); if (r?.image) return `<div class="oth" style="background-image:url('${h(r.image)}')" role="img" aria-label="${h(o.restaurantName || 'Restaurant')}"></div>`; if (r?.logo) return `<div class="oth lg"><img src="${h(r.logo)}" alt="" loading="lazy"></div>`; return `<div class="oth lt" aria-hidden="true">${h((o.restaurantName || 'g').trim()[0].toUpperCase())}</div>`; };
+function orderCardHtml(o) {
+  const rv = state.reviews?.[o.orderId];
+  const meta = `<b>${h(o.restaurantName || 'Gather Kitchen')}</b><small>${h(o.items.map((i) => `${i.qty} × ${i.name}`).join(', '))}</small><br><small>${when(o.createdAt)} · ${money(o.totalMinor)}</small>`;
+  const rvBlock = o.stage === 'DELIVERED' && rv ? `<div class="orv"><div class="orvh"><span class="orvl">Your review</span>${starsRow(rv.rating, 16)}</div>${rv.text ? `<p>${h(rv.text)}</p>` : ''}<div class="orva"><button class="btn sm sec" data-rvw="${o.orderId}">${icon('edit', 14)}Update review</button><button class="btn sm sec rvdel" data-rvdel="${o.orderId}">${icon('trash', 14)}Delete review</button></div></div>` : '';
+  const acts = `<div class="acts2"><span class="statebar ${o.status === 'CANCELLED' ? 'bad' : o.stage === 'DELIVERED' ? '' : 'live'}">${h(stageLabel[o.stage] || o.stage)}</span>${o.stage === 'DELIVERED' && !rv ? `<button class="btn sm sec" data-rvw="${o.orderId}">${icon('star', 16)}Write a review</button>` : ''}<a class="btn sm sec" href="#order/${o.orderId}" aria-label="Open order">${icon('arrow', 18)}</a></div>`;
+  return `<div class="o rv">${thumbFor(o)}<div class="ob">${meta}${rvBlock}</div>${acts}</div>`;
+}
+function renderFavorites() {
+  if (!state.user) { location.hash = 'account?next=favorites'; return; }
+  const fav = state.restaurants.filter((r) => favs().has(r._id));
+  main.innerHTML = `<h1 class="page-title"><small>${h((state.user.name || '').split(' ')[0])}</small>My favorites</h1>${fav.length ? `<div class="olist">${fav.map((r) => `<div class="o rv">${thumbFor({ restaurantId: r._id, restaurantName: r.name })}<div class="ob"><b>${h(r.name)}</b><small>${h((r.cuisine || []).join(', '))} · ${h(r.area)}</small></div><div class="acts2">${heartBtn(r._id, true)}<a class="btn sm sec" href="#r/${h(r._id)}" aria-label="Open ${h(r.name)}">${icon('arrow', 18)}</a></div></div>`).join('')}</div>` : `<div class="empty">${icon('heart', 44)}<h2>No favorites yet</h2><p class="hint">Tap the heart on any restaurant to save it here.</p><a class="btn" href="#home">${icon('pin', 18)}Places</a></div>`}`;
+  bindFavs(main, () => renderFavorites());
   reveal(main);
 }
 let mlPromise;
@@ -1002,15 +1061,11 @@ function drawListing(pane, rest, draw) {
 /* ---------- settings ---------- */
 async function renderSettings() {
   if (!state.user) { location.hash = 'account?next=settings'; return; }
-  main.innerHTML = `<h1 class="page-title"><small>${h(state.user.email)}</small>Settings</h1><div class="two even"><form class="panel" id="pf">${prefsForm(state.user.prefs || {})}<p class="err" id="prerr" role="alert"></p><button class="btn" type="submit">${icon('check', 18)}Save preferences</button></form><div class="panel"><h3 class="sub">${icon('heart', 20)}Favorites</h3><div id="favlist"></div></div></div><details class="more credits"><summary>${icon('pin', 18)}Map and data credits</summary><p class="hint">Map data © OpenStreetMap contributors, available under the Open Database License (ODbL). Tile schema and cartography © OpenMapTiles (CC BY 4.0). Tiles provided by OpenFreeMap. Rendering by MapLibre GL JS (vendored in assets/vendor). Routing, traffic and arrival estimates by TomTom. Restaurant photos supplied by the project owner. Craving photos from Wikimedia Commons, see assets/crave/CREDITS.json.</p><p class="hint clinks"><a class="lnk" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap data and copyright</a> &middot; <a class="lnk" href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License (ODbL)</a> &middot; <a class="lnk" href="https://github.com/openmaptiles/openmaptiles/blob/master/LICENSE.md" target="_blank" rel="noopener">OpenMapTiles attribution and license</a> &middot; <a class="lnk" href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap tile provider</a> &middot; <a class="lnk" href="https://github.com/maplibre/maplibre-gl-js/blob/main/LICENSE.txt" target="_blank" rel="noopener">MapLibre GL JS license</a></p></details>`;
-  const f = $('#pf'); bindPrefs(f);
+  const p = state.user.prefs || {}, pay = p.payment === 'cod' ? 'cod' : 'mock';
+  main.innerHTML = `<h1 class="page-title"><small>${h(state.user.email)}</small>Settings</h1><form class="panel" id="pf" style="max-width:720px">${prefsCards(p)}<label class="fld" style="margin-top:14px"><span>${icon('edit', 18)}Delivery note <small class="opt">Optional</small></span><input name="prefnote" maxlength="200" placeholder="For example: the gate is shared with the next house" value="${h(p.note || '')}"></label><h3 class="sub" style="margin-top:20px">${icon('card', 20)}Preferred payment</h3><div class="payrow" id="pfpay"><label class="payc ${pay === 'mock' ? 'on' : ''}"><input type="radio" name="paypref" value="mock" ${pay === 'mock' ? 'checked' : ''} hidden><span>${icon('card', 20)}Pay now</span></label><label class="payc ${pay === 'cod' ? 'on' : ''}"><input type="radio" name="paypref" value="cod" ${pay === 'cod' ? 'checked' : ''} hidden><span>${icon('cash', 20)}Cash on delivery</span></label></div><p class="err" id="prerr" role="alert"></p><button class="btn" type="submit">${icon('check', 18)}Save preferences</button></form><details class="more credits"><summary>${icon('pin', 18)}Map and data credits</summary><p class="hint">Map data © OpenStreetMap contributors, available under the Open Database License (ODbL). Tile schema and cartography © OpenMapTiles (CC BY 4.0). Tiles provided by OpenFreeMap. Rendering by MapLibre GL JS (vendored in assets/vendor). Routing, traffic and arrival estimates by TomTom. Restaurant photos supplied by the project owner. Craving photos from Wikimedia Commons, see assets/crave/CREDITS.json.</p><p class="hint clinks"><a class="lnk" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap data and copyright</a> &middot; <a class="lnk" href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License (ODbL)</a> &middot; <a class="lnk" href="https://github.com/openmaptiles/openmaptiles/blob/master/LICENSE.md" target="_blank" rel="noopener">OpenMapTiles attribution and license</a> &middot; <a class="lnk" href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap tile provider</a> &middot; <a class="lnk" href="https://github.com/maplibre/maplibre-gl-js/blob/main/LICENSE.txt" target="_blank" rel="noopener">MapLibre GL JS license</a></p></details>`;
+  const f = $('#pf'); bindPrefCards(f);
+  $$('#pfpay input[name=paypref]').forEach((r) => r.addEventListener('change', () => $$('#pfpay .payc').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked))));
   f.onsubmit = async (ev) => { ev.preventDefault(); try { await savePrefs(f); toast('Preferences saved'); } catch (err) { $('#prerr').textContent = err.message; } };
-  const list = () => {
-    const fav = state.restaurants.filter((r) => favs().has(r._id)), el = $('#favlist'); if (!el) return;
-    el.innerHTML = fav.length ? fav.map((r) => `<div class="fvr"><a href="#r/${h(r._id)}"><b>${h(r.name)}</b><small>${h((r.cuisine || []).join(', '))} · ${h(r.area)}</small></a>${heartBtn(r._id, true)}</div>`).join('') : '<p class="hint">No favorites yet. Tap the heart on any restaurant to save it here.</p>';
-    bindFavs(el, list);
-  };
-  list();
   reveal(main);
 }
 
@@ -1109,26 +1164,33 @@ async function route() {
   clearInterval(state.poller);
   const raw = location.hash.slice(1) || 'home', parts = raw.split('?')[0].split('/'), page = parts[0];
   if (route.prev && route.prev !== raw) { scrollMem.set(route.prev, scrollY); lastPage = route.prev; }
-  const key = { home: 'home', r: 'home', orders: 'orders', order: 'orders', account: 'account', settings: 'account', business: parts[1] === 'dashboard' ? 'dashboard' : 'business', cart: 'cart', checkout: 'cart', g: 'home' }[page] || 'home';
+  const key = { home: 'home', r: 'home', orders: 'orders', order: 'orders', account: 'account', settings: 'account', favorites: 'account', business: parts[1] === 'dashboard' ? 'dashboard' : 'business', cart: 'cart', checkout: 'cart', g: 'home' }[page] || 'home';
   shell(key);
   if (modal.open) modal.close();
-  try {
-    if (page === 'r') await renderRestaurant(decodeURIComponent(parts[1] || ''));
-    else if (page === 'cart') renderCart();
-    else if (page === 'checkout') renderCheckout();
-    else if (page === 'account') renderAccount();
-    else if (page === 'settings') await renderSettings();
-    else if (page === 'g') await renderGroup(parts[1]);
-    else if (page === 'orders') await renderOrders();
-    else if (page === 'order') await renderOrder(parts[1]);
-    else if (page === 'business') parts[1] === 'dashboard' ? await renderDashboard() : renderBusiness();
-    else await renderHome();
-  } catch (err) {
-    main.innerHTML = `<div class="empty">${icon('clock', 44)}<h2>${h(err.message)}</h2><a class="btn" href="#home">${icon('pin', 18)}Places</a></div>`;
-  }
-  scrollTo({ top: scrollMem.get(raw) ?? 0, behavior: 'instant' });
-  route.prev = raw;
-  reveal(main);
+  $('#accmenu')?.classList.remove('open');
+  $('#locmenu')?.classList.remove('open');
+  const go = async () => {
+    try {
+      if (page === 'r') await renderRestaurant(decodeURIComponent(parts[1] || ''));
+      else if (page === 'cart') renderCart();
+      else if (page === 'checkout') renderCheckout();
+      else if (page === 'account') renderAccount();
+      else if (page === 'settings') await renderSettings();
+      else if (page === 'favorites') renderFavorites();
+      else if (page === 'g') await renderGroup(parts[1]);
+      else if (page === 'orders') await renderOrders();
+      else if (page === 'order') await renderOrder(parts[1]);
+      else if (page === 'business') parts[1] === 'dashboard' ? await renderDashboard() : renderBusiness();
+      else await renderHome();
+    } catch (err) {
+      main.innerHTML = `<div class="empty">${icon('clock', 44)}<h2>${h(err.message)}</h2><a class="btn" href="#home">${icon('pin', 18)}Places</a></div>`;
+    }
+    scrollTo({ top: scrollMem.get(raw) ?? 0, behavior: 'instant' });
+    route.prev = raw;
+    reveal(main);
+  };
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) await document.startViewTransition(go).updateCallbackDone;
+  else await go();
 }
 addEventListener('hashchange', route);
 addEventListener('storage', (ev) => { if (ev.key === 'gather-cart') { state.cart = read('gather-cart', []); persist(); } if (ev.key === 'gather-logout') { state.user = null; route(); } });

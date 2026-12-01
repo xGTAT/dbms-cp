@@ -169,7 +169,7 @@ export function registerExtras(app, { store, current, upstream, fail, finitePoin
     const user = await own(req), b = req.body || {};
     const delivery = [].concat(b.delivery || []).filter((d) => DELIVERY_PREFS.includes(d));
     if (delivery.includes('call_arrival') && delivery.includes('no_call')) throw fail(400, 'Pick either "Call when you arrive" or "Do not call".');
-    user.prefs = { delivery: [...new Set(delivery)], note: String(b.note || '').slice(0, 200) };
+    user.prefs = { delivery: [...new Set(delivery)], note: String(b.note || '').slice(0, 200), payment: ['mock', 'cod'].includes(b.payment) ? b.payment : (user.prefs?.payment || 'mock') };
     await store.put('user', user.email, user);
     return { prefs: user.prefs };
   });
