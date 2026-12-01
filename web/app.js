@@ -863,11 +863,20 @@ const lineNav = (coords) => {
     }
     return { lat: coords.at(-1)[1], lng: coords.at(-1)[0], bearing: 0 };
   };
+  // Distance along the line of the nearest point on any segment (not just the nearest vertex,
+  // which snapped to a point behind the rider and made it hop back on every poll).
   const project = (p) => {
-    let best = 0, bi = 0;
-    for (let i = 0; i < coords.length; i++) { const d = (coords[i][1] - p.lat) ** 2 + (coords[i][0] - p.lng) ** 2; if (i === 0 || d < best) { best = d; bi = i; } }
-    let acc = 0; for (let i = 0; i < bi; i++) acc += seg[i].d;
-    return total ? acc / total : 0;
+    const cy = Math.cos(p.lat * Math.PI / 180) * 111000;
+    let best = Infinity, bestAt = 0, acc = 0;
+    for (let i = 1; i < coords.length; i++) {
+      const ax = coords[i - 1][0] * cy, ay = coords[i - 1][1] * 111000, bx = coords[i][0] * cy, by = coords[i][1] * 111000;
+      const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy;
+      const t = l2 ? Math.max(0, Math.min(1, ((p.lng * cy - ax) * vx + (p.lat * 111000 - ay) * vy) / l2)) : 0;
+      const d = Math.hypot(ax + vx * t - p.lng * cy, ay + vy * t - p.lat * 111000);
+      if (d < best) { best = d; bestAt = acc + t * seg[i - 1].d; }
+      acc += seg[i - 1].d;
+    }
+    return total ? bestAt / total : 0;
   };
   return { at, project };
 };
@@ -892,14 +901,20 @@ async function mountTrackMap(el, o) {
   await riderBadge(map, ready);
   const dpos = Number.isFinite(o.driver?.lat) ? { lat: o.driver.lat, lng: o.driver.lng } : from;
   const pt = (pnt, k, extra = {}) => ({ type: 'Feature', properties: { k, ...extra }, geometry: { type: 'Point', coordinates: [pnt.lng, pnt.lat] } });
-  const anim = { nav: null, outAt: 0, driveSec: 0, timer: 0 };
+  const anim = { nav: null, outAt: 0, driveSec: 0, timer: 0, shown: 0, targetOut: null };
   const setDriver = (pnt, bearing = 0) => { const src = map.getSource('gt-driver'); if (src) src.setData(pt(pnt, 'driver', { bearing })); };
   const tick = () => {
     if (!document.contains(el)) return;
-    const f = Math.min(1, (Date.now() - anim.outAt) / (anim.driveSec * 1000));
+    // A poll can only pull the rider forward, and it eases there; the shown progress never goes back.
+    if (anim.targetOut != null) {
+      const gap = anim.outAt - anim.targetOut;
+      if (gap > 250) anim.outAt -= gap * 0.06; else { anim.outAt = anim.targetOut; anim.targetOut = null; }
+    }
+    const f = Math.max(anim.shown, Math.min(1, (Date.now() - anim.outAt) / (anim.driveSec * 1000)));
+    anim.shown = f;
     const p = anim.nav.at(f);
     setDriver(p, p.bearing);
-    if (f < 1) anim.timer = setTimeout(tick, 250);
+    if (f < 1) anim.timer = setTimeout(tick, 100);
   };
   const draw = () => {
     if (!map.getSource('gt-pins')) {
@@ -937,7 +952,7 @@ async function mountTrackMap(el, o) {
       }
     } catch { /* the pins still show where it is */ }
   }
-  return { map, moveDriver: (lat2, lng2) => { if (anim.nav) { anim.outAt = Date.now() - anim.nav.project({ lat: lat2, lng: lng2 }) * anim.driveSec * 1000; } else setDriver({ lat: lat2, lng: lng2 }); } };
+  return { map, moveDriver: (lat2, lng2) => { if (anim.nav) { const target = Date.now() - anim.nav.project({ lat: lat2, lng: lng2 }) * anim.driveSec * 1000; if (target < anim.outAt) anim.targetOut = target; } else setDriver({ lat: lat2, lng: lng2 }); } };
 }
 async function renderOrder(id) {
   main.innerHTML = '<div class="skel" style="margin-top:20px"></div>';
