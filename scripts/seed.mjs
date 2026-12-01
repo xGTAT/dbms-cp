@@ -11,8 +11,14 @@ const menu=await connectMongo(process.env.MONGODB_URI || 'mongodb://localhost:27
 try {
   if ((await menu.getMenu('rest_42')).length) console.log('Menu already exists; left unchanged.');
   else { await menu.seed({menuItems,stockLevels}); console.log(`Catalog inserted: ${menuItems.length} items, ${stockLevels.length} stock rows.`); }
-  for (const r of restaurants) if (!(await menu.getRestaurant(r._id))) await menu.putRestaurant(r);
-  for (const it of allMenuItems()) if (!(await menu.getItem(it._id))) await menu.putItem(it);
+  // Listed places are refreshed from the catalog on every run; the house kitchen is only created when missing.
+  for (const r of restaurants) if (r.kind === 'listed' || !(await menu.getRestaurant(r._id))) await menu.putRestaurant(r);
+  const retired = ['rest_dominos', 'rest_pizza_hut'];
+  for (const id of retired) { const r = await menu.getRestaurant(id); if (r && r.status !== 'hidden') await menu.putRestaurant({ ...r, status: 'hidden' }); }
+  const wanted = new Set(allMenuItems().map((i) => i._id));
+  for (const id of [...restaurants.filter((r) => r.kind === 'listed').map((r) => r._id), ...retired]) for (const it of await menu.getMenu(id)) if (!wanted.has(it._id)) await menu.removeItem(it._id);
+  const listedIds = new Set(restaurants.filter((r) => r.kind === 'listed').map((r) => r._id));
+  for (const it of allMenuItems()) if (listedIds.has(it.restaurantId) || !(await menu.getItem(it._id))) await menu.putItem(it);
 } finally { await menu.close(); }
 
 const dispatch=await connectPg(process.env);
@@ -41,3 +47,4 @@ try {
     console.log(`Operator inserted: ${op.name} (${op.role}).`);
   }
 } finally { await store.close(); }
+

@@ -10,7 +10,9 @@ const state = {
 };
 state.cart = Array.isArray(state.cart) ? state.cart.filter((l) => l && typeof l.itemId === 'string' && typeof l.restaurantId === 'string' && Number.isInteger(l.qty) && l.qty > 0 && l.qty <= 20 && Number.isFinite(l.unitMinor) && Array.isArray(l.modifiers)) : [];
 
-const CATS = [['grid', 'All', ''], ['cup', 'Cafe', 'cafe'], ['spice', 'Misal', 'misal'], ['pizza', 'Pizza', 'pizza'], ['burger', 'Burgers', 'burger'], ['bread', 'Bakery', 'bakery'], ['grill', 'Grills', 'grill']];
+const CATS = [['grid', 'All', ''], ['cup', 'Cafe', 'cafe'], ['spice', 'Misal', 'misal'], ['bowl', 'South Indian', 'south indian'], ['home', 'Thali', 'thali'], ['burger', 'Burgers', 'burger'], ['bread', 'Bakery', 'bakery'], ['grill', 'Grills', 'grill']]
+const CRAVE = [['Misal pav', 'Misal', '/assets/places/bhadait-misal.jpg'], ['Irani cafe', 'Cafe', '/assets/places/cafe-goodluck.jpg'], ['South Indian', 'South Indian', '/assets/places/vaishali.jpg'], ['Thali and veg', 'Thali', '/assets/places/badshah.jpg'], ['Grills', 'Grills', '/assets/places/barbecue-nation.jpg'], ['Bakery', 'Bakery', '/assets/places/german-bakery.jpg']];
+const catCount = (cat) => { const c = CATS.find((x) => x[1] === cat); return state.restaurants.filter((r) => c && (c[2] ? (r.cuisine || []).join(' ').toLowerCase().includes(c[2]) : true)).length; };;
 const cuisineIcon = (r) => { const c = (r.cuisine || []).join(' ').toLowerCase(); return c.includes('pizza') ? 'pizza' : c.includes('burger') ? 'burger' : c.includes('cafe') ? 'cup' : c.includes('bak') ? 'bread' : c.includes('grill') ? 'grill' : c.includes('misal') ? 'spice' : c.includes('south') ? 'bowl' : r.veg ? 'leaf' : 'store'; };
 const typeLabel = { pizza: 'Pizza', drink: 'Drinks', side: 'Sides', dessert: 'Desserts', parcel_service: 'Parcels' };
 const itemCat = (i) => i.category || typeLabel[i.type] || 'Menu';
@@ -93,8 +95,10 @@ function tileFor(r) {
   if (r.logo) return `<div class="ph brand"><img src="${h(r.logo)}" alt="${h(r.name)} logo" loading="lazy"></div>`;
   return `<div class="ph tile" aria-hidden="true">${h(r.name.trim()[0] || 'g').toUpperCase()}</div>`;
 }
+function ratingChip(r) { return r.rating ? `<span class="rt" title="${h(r.ratingCount.toLocaleString('en-IN'))} ratings on ${h(r.ratingSource || 'magicpin')}">${icon('star', 14)}${r.rating.toFixed(1)}<small>${r.ratingCount >= 1000 ? (r.ratingCount / 1000).toFixed(1).replace('.0', '') + 'k' : r.ratingCount}</small></span>` : ''; }
 function cardHtml(r) {
-  return `<a href="#r/${h(r._id)}" class="card rv"><div class="phw">${tileFor(r)}</div><span class="ic2">${icon(cuisineIcon(r), 20)}${h((r.cuisine || [])[0] || 'Kitchen')}</span>${orderable(r) ? '' : `<span class="soon">${icon('clock', 16)}Soon</span>`}<div class="bd"><div><h3>${h(r.name)}</h3><div class="meta"><span>${icon('pin', 16)}${h(r.area)}</span>${(() => { const q = queueOf(r._id); return q ? `<span>${icon('clock', 16)}${q.etaMin} min</span>${orderable(r) ? `<span class="qn ${q.ahead ? 'busy' : ''}">${icon('receipt', 16)}${q.ahead ? `${q.ahead} ahead` : 'No wait'}</span>` : ''}` : r.prepMinutes ? `<span>${icon('clock', 16)}${r.prepMinutes} min</span>` : ''; })()}<span>${vegMark(r.veg)}</span></div></div><span class="go">${icon('arrow', 20)}</span></div></a>`;
+  const q = queueOf(r._id), eta = q ? q.etaMin : r.prepMinutes;
+  return `<a href="#r/${h(r._id)}" class="card rv"><div class="phw">${tileFor(r)}${ratingChip(r)}</div><span class="ic2">${icon(cuisineIcon(r), 20)}${h((r.cuisine || [])[0] || 'Kitchen')}</span>${orderable(r) ? '' : `<span class="soon">${icon('clock', 16)}Soon</span>`}<div class="bd"><div><h3>${h(r.name)}</h3><div class="cuis">${h((r.cuisine || []).join(', '))} · ${h(r.area)}</div><div class="meta">${eta ? `<span>${icon('clock', 16)}${eta} min</span>` : ''}${r.costForTwo ? `<span>${icon('tag', 16)}${money(r.costForTwo)} for two</span>` : ''}${q && orderable(r) && q.ahead ? `<span class="qn busy">${icon('receipt', 16)}${q.ahead} ahead</span>` : ''}<span>${vegMark(r.veg)}</span></div></div><span class="go">${icon('arrow', 20)}</span></div></a>`;
 }
 function ffHtml(r) {
   return `<a href="#r/${h(r._id)}" class="ffc rv"><div class="lg"><img src="${h(r.logo)}" alt="" loading="lazy"></div><span>${h(r.name)}<small>${h((r.cuisine || [])[0] || '')}</small></span></a>`;
@@ -109,7 +113,7 @@ function renderResults() {
 async function renderHome() {
   await loadQueues();
   const cr = cartRest();
-  main.innerHTML = `<div class="hero-glow"></div><section class="hero"><h1 class="big">Eat <em>Pune.</em></h1>${receiptHtml({ lines: state.cart, total: cartTotal(), stage: 'CONFIRMED', head: cr ? cr.name.toUpperCase() : 'YOUR ORDER' })}</section>
+  main.innerHTML = `<div class="hero-glow"></div><section class="hero"><div class="hero-copy"><h1 class="big sm">Hungry? <em>Start here.</em></h1><div class="crave-h">What are you craving?</div><div class="crave" role="group" aria-label="Cravings">${CRAVE.map(([l, c, img]) => `<button class="cv" data-sg="${c}"><span class="cvi" style="background-image:url('${h(img)}')"></span><b>${l}</b><small>${catCount(c)} ${catCount(c) === 1 ? 'place' : 'places'}</small></button>`).join('')}</div></div><div class="rcslot" id="rcslot">${receiptHtml({ lines: state.cart, total: cartTotal(), stage: 'CONFIRMED', head: cr ? cr.name.toUpperCase() : 'YOUR ORDER' })}</div></section>
   <div class="filters" id="filters"><div class="chips" role="group" aria-label="Categories">${CATS.map(([ic, l]) => `<button class="chip ${state.filter.cat === l ? 'on' : ''}" data-cat="${l}" aria-pressed="${state.filter.cat === l}">${icon(ic, 18)}${l}</button>`).join('')}</div>
   <button class="tog ${state.filter.veg ? 'on' : ''}" id="t-veg" aria-pressed="${state.filter.veg}">${vegMark(true)}Veg only<span class="sw"></span></button>
   <button class="tog ${state.filter.open ? 'on' : ''}" id="t-open" aria-pressed="${state.filter.open}">${icon('bag', 18)}Open for orders<span class="sw"></span></button>
@@ -117,6 +121,7 @@ async function renderHome() {
   <div id="again"></div><div id="places"></div><div id="fast"></div><div id="none"></div>
   <section class="flow"><div class="steps">${[['bag', 'Pick'], ['pan', 'Cook'], ['bike', 'Ride']].map(([ic, l], i) => `<div data-i="${i}" class="${i === 0 ? 'on' : ''}"><span class="num">${icon(ic, 22)}</span><h3>${l}</h3></div>`).join('')}</div><div class="pin" id="flowpin"></div></section>`;
   $('#flowpin').innerHTML = receiptHtml({ lines: state.cart, total: cartTotal(), stage: 'CONFIRMED', flat: true, head: 'YOUR ORDER' });
+  $$('[data-sg]').forEach((b) => b.onclick = () => { $(`[data-cat="${b.dataset.sg}"]`)?.click(); $('#filters')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   $$('[data-cat]').forEach((b) => b.onclick = () => { state.filter.cat = b.dataset.cat; $$('[data-cat]').forEach((x) => { const on = x.dataset.cat === state.filter.cat; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); renderResults(); });
   $('#t-veg').onclick = (ev) => { state.filter.veg = !state.filter.veg; ev.currentTarget.classList.toggle('on', state.filter.veg); renderResults(); };
   $('#t-open').onclick = (ev) => { state.filter.open = !state.filter.open; ev.currentTarget.classList.toggle('on', state.filter.open); renderResults(); };
@@ -132,7 +137,7 @@ async function renderHome() {
     }), { rootMargin: '-45% 0px -45% 0px' });
     $$('.flow .steps>div').forEach((d) => io.observe(d));
   }
-  if (state.user) loadAgain();
+  if (state.user) { loadAgain(); liveReceipt(); }
 }
 async function loadAgain() {
   try {
@@ -142,6 +147,28 @@ async function loadAgain() {
     slot.innerHTML = `<div class="sech">${icon('receipt', 26)}Order again</div><div class="again">${recent.map((o) => `<a class="ag rv" href="#r/${h(o.restaurantId)}"><div><b>${h(o.restaurantName || 'Gather Kitchen')}</b><small>${icon('clock', 14)}${when(o.createdAt)}<span>·</span>${money(o.totalMinor)}</small></div><span class="re">${icon('arrow', 16)}</span></a>`).join('')}</div>`;
     reveal(slot);
   } catch { /* shown only for signed-in customers */ }
+}
+
+let liveTimer = null;
+async function liveReceipt() {
+  clearInterval(liveTimer);
+  let sig = '';
+  const tick = async () => {
+    const slot = $('#rcslot');
+    if (!slot || !state.user) { clearInterval(liveTimer); return; }
+    try {
+      const { orders } = await api('/orders');
+      const act = orders.find((o) => o.status !== 'CANCELLED' && o.stage !== 'DELIVERED');
+      if (!act) { if (sig) { sig = ''; const cr = cartRest(); slot.innerHTML = receiptHtml({ lines: state.cart, total: cartTotal(), stage: 'CONFIRMED', head: cr ? cr.name.toUpperCase() : 'YOUR ORDER' }); } return; }
+      const o = await api(`/orders/${encodeURIComponent(act.orderId)}`);
+      const s = `${o.orderId || act.orderId}:${o.stage}:${o.totalMinor}:${o.items.length}`;
+      if (s === sig) return;
+      sig = s;
+      slot.innerHTML = `<a href="#order/${h(act.orderId)}" class="rclive" aria-label="Open your order">${receiptHtml({ lines: o.items.map((i) => ({ ...i })), total: o.totalMinor, stage: o.stage, head: `${(o.restaurantName || 'Your order').toUpperCase()}` })}</a>`;
+    } catch { /* the default receipt stays */ }
+  };
+  await tick();
+  liveTimer = setInterval(tick, 4000);
 }
 
 /* ---------- restaurant ---------- */
@@ -171,8 +198,8 @@ async function renderRestaurant(id) {
   const [{ restaurant: rest, items }] = await Promise.all([api(`/restaurants/${encodeURIComponent(id)}`), loadQueues()]);
   state.rest = { rest, items };
   const cover = rest.image ? `<div class="cover" style="background-image:url('${h(rest.image)}')">` : `<div class="cover plain ${rest.logo ? '' : 'bare'}">${rest.logo ? `<div class="logo-tile"><img src="${h(rest.logo)}" alt="${h(rest.name)} logo"></div>` : `<span class="mk bigmk" aria-hidden="true">g.</span>`}`;
-  const body = items.length ? restaurantBody(rest, items) : `<div class="panel" style="margin-top:26px;display:flex;gap:20px;align-items:center;flex-wrap:wrap"><span class="tile-ic" style="color:var(--g)">${icon('clock', 34)}</span><div style="flex:1;min-width:220px"><h3 style="font-size:22px;letter-spacing:-.03em">Ordering opens soon</h3><p class="hint">This restaurant has not published a menu yet.</p></div><a class="btn sm" href="#business">${icon('store', 18)}Own this place</a></div>`;
-  main.innerHTML = `<div style="margin-top:18px"><a class="lnk" href="#home">${icon('back', 18)}Places</a></div>${cover}<div class="t"><h1>${h(rest.name)}</h1><div class="m"><span>${icon('pin', 16)}${h(rest.area)}</span>${(() => { const q = queueOf(rest._id); return q ? `<span>${icon('clock', 16)}About ${q.etaMin} min</span><span class="qn ${q.ahead ? 'busy' : ''}">${icon('receipt', 16)}${queueText(q)}</span>` : rest.prepMinutes ? `<span>${icon('clock', 16)}${rest.prepMinutes} min</span>` : ''; })()}<span>${vegMark(rest.veg)}</span></div>${items.length ? `<button class="btn sec sm together" id="together">${icon('users', 18)}Order together</button>` : ''}</div></div>${rest.imageCredit ? `<p class="credit">${h(rest.imageCredit)}</p>` : ''}${rest.description ? `<p class="hint" style="margin-top:14px">${h(rest.description)}</p>` : ''}${body}<div class="mbar" id="mbar" style="display:none"></div>`;
+  const body = items.length ? restaurantBody(rest, items) : `<div class="empty">${icon('clock', 40)}<h2>No menu yet</h2></div>`;
+  main.innerHTML = `<div style="margin-top:18px"><a class="lnk" href="#home">${icon('back', 18)}Places</a></div>${cover}<div class="t"><h1>${h(rest.name)}</h1><div class="m"><span>${icon('pin', 16)}${h(rest.area)}</span>${(() => { const q = queueOf(rest._id); return q ? `<span>${icon('clock', 16)}About ${q.etaMin} min</span><span class="qn ${q.ahead ? 'busy' : ''}">${icon('receipt', 16)}${queueText(q)}</span>` : rest.prepMinutes ? `<span>${icon('clock', 16)}${rest.prepMinutes} min</span>` : ''; })()}<span>${vegMark(rest.veg)}</span></div>${items.length ? `<button class="btn sec sm together" id="together">${icon('users', 18)}Order together</button>` : ''}</div></div>${rest.rating || rest.costForTwo ? `<div class="stats">${rest.rating ? `<span class="sx g">${icon('star', 16).replace('<svg ', '<svg class="fl" ')}${rest.rating.toFixed(1)}</span><span class="sx">${rest.ratingCount.toLocaleString('en-IN')} ratings on ${h(rest.ratingSource || 'magicpin')}</span>` : ''}${rest.costForTwo ? `<span class="sx">${icon('tag', 16)}${money(rest.costForTwo)} for two</span>` : ''}<span class="sx">${icon('list', 16)}${items.length} dishes</span></div>` : ''}${rest.imageCredit ? `<p class="credit">${h(rest.imageCredit)}</p>` : ''}${rest.description ? `<p class="hint" style="margin-top:14px">${h(rest.description)}</p>` : ''}${body}<div class="mbar" id="mbar" style="display:none"></div>`;
   if (!items.length) return;
   $('#together').onclick = async (ev) => {
     if (!state.user) { location.hash = `account?next=${encodeURIComponent('r/' + rest._id)}`; return; }
@@ -516,6 +543,7 @@ async function renderGroup(code) {
 
 /* ---------- router ---------- */
 async function route() {
+  clearInterval(liveTimer);
   clearInterval(state.poller);
   const raw = location.hash.slice(1) || 'home', parts = raw.split('?')[0].split('/'), page = parts[0];
   const key = { home: 'home', r: 'home', orders: 'orders', order: 'orders', account: 'account', business: parts[1] === 'dashboard' ? 'dashboard' : 'business', cart: 'cart', checkout: 'cart', g: 'home' }[page] || 'home';

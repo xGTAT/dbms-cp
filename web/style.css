@@ -258,3 +258,33 @@ h3.sub{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.
 @media(max-width:700px){.ff{grid-template-columns:1fr}.cover .t{right:18px;left:18px}}
 @media(min-width:701px) and (max-width:900px){.tabs a svg{display:none}.nav{gap:8px}}
 @media(max-width:900px){.two>.cartp{display:block}}
+
+.hero-copy{min-width:0}h1.big.sm{font-size:clamp(46px,6.2vw,92px);line-height:.95}.hero-copy .sub{margin:18px 0 20px;font-size:18px;color:var(--mut);font-weight:500}.sugg{display:flex;flex-wrap:wrap;gap:10px}.sg{height:44px;padding:0 18px;gap:8px;border-radius:99px;display:inline-flex;align-items:center;background:#fff;border:1px solid var(--line);color:var(--ink);font-weight:600;font-size:15px;transition:background .15s,color .15s,border-color .15s}.sg:hover{background:var(--g);color:#fff;border-color:var(--g)}@media(max-width:700px){h1.big.sm{font-size:48px}.hero-copy .sub{font-size:16px}.sg{height:40px;font-size:14px;padding:0 14px}}
+/* v5: craving cards, ratings, live receipt, menu rows */
+.hero-copy{min-width:0}h1.big.sm{font-size:clamp(46px,6vw,88px);line-height:.95}
+.crave-h{display:flex;align-items:center;gap:8px;margin:26px 0 12px;font-weight:700;font-size:15px;color:var(--mut);letter-spacing:.02em}
+.crave{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.cv{position:relative;display:block;aspect-ratio:1/.8;border-radius:20px;overflow:hidden;background:var(--gl);box-shadow:3px 10px 24px rgba(16,35,26,.12);transition:transform .25s,box-shadow .25s;isolation:isolate}
+.cv .cvi{position:absolute;inset:0;background-size:cover;background-position:center;transition:transform .5s;z-index:-2}
+.cv:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,25,18,0) 35%,rgba(10,25,18,.82));z-index:-1}
+.cv:hover{transform:translateY(-4px);box-shadow:6px 18px 34px rgba(16,35,26,.2)}.cv:hover .cvi{transform:scale(1.08)}
+.cv b{position:absolute;left:14px;bottom:28px;color:#fff;font-size:18px;font-weight:700;letter-spacing:-.03em}
+.cv small{position:absolute;left:14px;bottom:10px;color:rgba(255,255,255,.82);font-size:12.5px;font-weight:500}
+.cv:focus-visible{outline:3px solid var(--g);outline-offset:3px}
+.card .phw{position:relative}.rt{position:absolute;left:14px;bottom:14px;height:30px;padding:0 10px 0 8px;border-radius:10px;background:var(--g);color:#fff;display:flex;align-items:center;gap:5px;font-weight:700;font-size:14px;box-shadow:2px 5px 12px rgba(0,0,0,.25);z-index:2}
+.rt svg{fill:#fff;stroke:none}.rt small{font-weight:500;opacity:.85;font-size:12px}
+.card .meta .dot{width:8px;height:8px;border-radius:50%;background:#2fa866;box-shadow:0 0 0 0 rgba(47,168,102,.5);animation:pl 2s infinite}
+@keyframes pl{70%{box-shadow:0 0 0 7px rgba(47,168,102,0)}100%{box-shadow:0 0 0 0 rgba(47,168,102,0)}}
+.cuis{color:var(--mut);font-size:14px;margin-top:3px}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0 0}.stats .sx{display:flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:14px;background:#fff;font-weight:600;font-size:14.5px;box-shadow:2px 6px 16px rgba(16,35,26,.06)}.stats .sx.g{background:var(--g);color:#fff}.stats .sx svg.fl{fill:#fff;stroke:none}
+.item{transition:transform .2s,box-shadow .2s}.item:hover{transform:translateY(-2px);box-shadow:4px 12px 28px rgba(16,35,26,.1)}
+@media(max-width:700px){h1.big.sm{font-size:48px}.crave{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.cv,.cv .cvi,.card .meta .dot,.item{animation:none;transition:none}}
+
+.rclive{display:block;justify-self:center}.rclive:hover .rc{transform:rotate(1deg) translateY(-3px)}.rcslot{display:grid;justify-items:center}.cv{border:0;padding:0;text-align:left;cursor:pointer}.cv small{font-size:12.5px}
+.card .cuis{margin-top:3px}.empty h2{font-size:22px}
+@media(prefers-reduced-motion:no-preference){.rc{animation:fl 6s ease-in-out infinite}.rc.flat{animation:none}}@keyframes fl{50%{transform:rotate(2.5deg) translateY(-6px)}}
+/* veg / non-veg mark: one shared style, dot centred by position so no parent flex rule can shift it */
+.veg,.rc .r .veg,.meta .veg,.cover .m .veg{position:relative;display:inline-block;flex:none;box-sizing:border-box;width:18px;height:18px;padding:0;border:2px solid var(--g);border-radius:4px;background:#fff;vertical-align:middle}
+.veg i{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--g)}
+.veg.nv{border-color:var(--red)}.veg.nv i{background:var(--red)}
