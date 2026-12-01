@@ -243,8 +243,19 @@ function railHtml(stage) {
   const idx = STAGES.findIndex((s) => s[0] === stage);
   return `<div class="rail">${STAGES.map(([s, ic], i) => `${i ? `<s class="${i <= idx ? 'd' : ''}"></s>` : ''}<div class="st"><b class="${i < idx ? 'd' : i === idx ? 'c' : ''}">${icon(i < idx ? 'check' : ic, 16)}</b><em>${stageLabel[s]}</em></div>`).join('')}</div>`;
 }
+const stickFlySvg = `<svg class="stickfly" viewBox="0 0 120 92" width="112" height="86" fill="none" stroke="#211B17" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Nothing here yet: a fly wandering in a loop">
+<style>
+.sf-fly{offset-path:path('M60 50 C85 20 110 25 100 48 C92 66 70 62 60 50 C50 38 28 66 20 48 C10 25 35 20 60 50 Z');offset-rotate:auto;animation:sf-orbit 6s linear infinite}
+.sf-wings{animation:sf-wings .16s ease-in-out infinite alternate;transform-origin:0 0}
+@keyframes sf-orbit{to{offset-distance:100%}}
+@keyframes sf-wings{from{transform:rotate(-18deg)}to{transform:rotate(18deg)}}
+@media (prefers-reduced-motion: reduce){.sf-fly,.sf-wings{animation:none}}
+</style>
+<path d="M60 50 C85 20 110 25 100 48 C92 66 70 62 60 50 C50 38 28 66 20 48 C10 25 35 20 60 50 Z" stroke="#1f6b46" stroke-width="2" stroke-dasharray="0.1 6" opacity=".5"/>
+<g class="sf-fly"><circle cx="0" cy="0" r="2.6" fill="#211B17" stroke="none"/><g class="sf-wings"><line x1="-1" y1="-2" x2="-4.5" y2="-6"/><line x1="1" y1="-2" x2="4.5" y2="-6"/></g></g>
+</svg>`;
 function receiptHtml({ lines, total, stage, flat = false, head, rail = true, extra = '', eta = false, tax = null }) {
-  return `<div class="rc ${flat ? 'flat' : ''}"><div class="h"><span>${icon('receipt', 16)} ${h(head || 'RECEIPT')}</span>${eta ? '<span id="reta" class="heta" hidden></span>' : ''}</div>${lines.length ? lines.map((l) => `<div class="r"><span>${l.veg === undefined ? '' : vegMark(l.veg)}${l.qty} × ${h(l.name)}</span><b>${money(l.qty * l.unitMinor)}</b></div>`).join('') : `<div class="r" style="justify-content:center;color:var(--mut);padding:26px 0">${icon('bag', 26)}</div>`}${tax != null ? `<div class="r gst"><span>GST</span><b>${money(tax)}</b></div>` : ''}<div class="tot"><span>Total</span><span>${money(total)}</span></div>${extra}${rail ? railHtml(stage) : ''}</div>`;
+  return `<div class="rc ${flat ? 'flat' : ''}"><div class="h"><span>${icon('receipt', 16)} ${h(head || 'RECEIPT')}</span>${eta ? '<span id="reta" class="heta" hidden></span>' : ''}</div>${lines.length ? lines.map((l) => `<div class="r"><span>${l.veg === undefined ? '' : vegMark(l.veg)}${l.qty} × ${h(l.name)}</span><b>${money(l.qty * l.unitMinor)}</b></div>`).join('') : `<div class="r" style="justify-content:center;color:var(--mut);padding:14px 0 8px">${stickFlySvg}</div>`}${tax != null ? `<div class="r gst"><span>GST</span><b>${money(tax)}</b></div>` : ''}<div class="tot"><span>Total</span><span>${money(total)}</span></div>${extra}${rail ? railHtml(stage) : ''}</div>`;
 }
 
 /* ---------- kitchen queue ---------- */
