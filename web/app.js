@@ -628,8 +628,13 @@ function addrSideMap(addrs) {
       if (on) this.map.flyTo({ center: [formPt(f).lng, formPt(f).lat], zoom: 16, duration: 600 });
       else if (!f) this.fit();
     },
-    attach(f) { f.querySelector('#mapv')?.remove(); this.form = f; f._sideMap = this; this.sync(); },
-    detach() { if (this.form) this.form._sideMap = null; this.form = null; this.sync(); },
+    attach(f) {
+      f.querySelector('#mapv')?.remove();
+      const x = $('#amapx');
+      if (x) { x.innerHTML = ''; ['#locate', '#lhint', 'details.more'].forEach((s) => { const el = f.querySelector(s); if (el) x.append(el); }); $$('input', x).forEach((i) => i.setAttribute('form', f.id)); }
+      this.form = f; f._sideMap = this; this.sync();
+    },
+    detach() { if (this.form) this.form._sideMap = null; this.form = null; const x = $('#amapx'); if (x) x.innerHTML = ''; this.sync(); },
   };
   const box = $('#amapc'); if (!box) return ctl;
   const start = pts[0] || (typeof here === 'function' ? here() : null) || { lat: 18.5204, lng: 73.8567 };
@@ -659,7 +664,7 @@ function renderAccount() {
   if (state.user) {
     const addrCard = (a) => `<div class="acard"><span class="aic">${icon(addrLabelIcon(a.label), 20)}</span><div class="ab"><b>${h(a.label)}</b><small>${h(a.line)}</small><small>${h(a.phone)}</small></div><button type="button" class="ib" data-aed="${h(a.id)}" aria-label="Edit ${h(a.label)}">${icon('edit', 18)}</button><button type="button" class="ib del" data-adel="${h(a.id)}" aria-label="Delete ${h(a.label)}">${icon('trash', 18)}</button></div>`;
     const addrFormHtml = (a = {}) => `<form id="addrf" class="aform"><div class="seg segs">${['Home', 'Work', 'Other'].map((l) => `<button type="button" class="${(a.label || 'Home') === l ? 'on' : ''}" data-lbl="${l}">${icon(addrLabelIcon(l), 16)}${l}</button>`).join('')}</div><input type="hidden" name="label" value="${h(a.label || 'Home')}">${addressFields(a)}<p class="err" id="adrerr" role="alert"></p><div class="rvacts"><button class="btn sm" type="submit">${a.id ? 'Save changes' : 'Save address'}</button><button type="button" class="btn sm sec" id="adrcancel">Cancel</button></div></form>`;
-    main.innerHTML = `<h1 class="page-title"><small>${h(state.user.email)}</small>Hello, ${h(state.user.name.split(' ')[0])}</h1><div class="addrgrid"><div class="panel"><h3 class="sub">${icon('pin', 20)}Saved addresses</h3><div id="alist">${(state.user.addresses || []).length ? state.user.addresses.map(addrCard).join('') : `<p class="hint">No saved addresses yet. Add one for one-tap checkout.</p>`}</div><button class="btn sec sm" id="aadd" style="margin-top:10px">${icon('plus', 18)}Add a new address</button><div id="aform"></div></div><div class="panel mapside"><h3 class="sub">${icon('pin', 20)}Map</h3><div class="mapv" id="amapv"><div class="mapc" id="amapc"></div></div></div></div>${state.user.role === 'business' ? `<div class="panel" style="max-width:680px"><a class="btn sec" href="#business/dashboard">${icon('store', 18)}My restaurant</a></div>` : ''}`;
+    main.innerHTML = `<h1 class="page-title"><small>${h(state.user.email)}</small>Hello, ${h(state.user.name.split(' ')[0])}</h1><div class="addrgrid"><div class="panel"><h3 class="sub">${icon('pin', 20)}Saved addresses</h3><div id="alist">${(state.user.addresses || []).length ? state.user.addresses.map(addrCard).join('') : `<p class="hint">No saved addresses yet. Add one for one-tap checkout.</p>`}</div><button class="btn sec sm" id="aadd" style="margin-top:10px">${icon('plus', 18)}Add a new address</button><div id="aform"></div></div><div class="panel mapside"><h3 class="sub">${icon('pin', 20)}Map</h3><div class="mapv" id="amapv"><div class="mapc" id="amapc"></div></div><div class="amapx" id="amapx"></div></div></div>${state.user.role === 'business' ? `<div class="panel" style="max-width:680px"><a class="btn sec" href="#business/dashboard">${icon('store', 18)}My restaurant</a></div>` : ''}`;
     const wantsCheckout = new URLSearchParams(location.hash.split('?')[1]).get('next') === 'checkout';
     const side = addrSideMap(state.user.addresses || []);
     const bindAddrForm = (a) => {

@@ -528,9 +528,10 @@ h3.sub{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.
 .gwrap.gdone .gpanel .btn{width:100%}.gwrap.gdone .gpanel .btn.sm{margin-top:10px}
 @media(max-width:900px){.gwrap.gopen,.gwrap.gdone{grid-template-columns:1fr}.gwrap.gdone .gpanel{order:-1}}
 
-.addrgrid{display:grid;grid-template-columns:minmax(0,680px) minmax(0,1fr);gap:30px;align-items:stretch;margin-bottom:20px}
+.addrgrid{display:grid;grid-template-columns:minmax(0,680px) minmax(0,1fr);gap:30px;align-items:start;margin-bottom:20px}
 .addrgrid>.panel{margin-bottom:0}
 .mapside{display:flex;flex-direction:column}
-.mapside .mapv{max-width:none;aspect-ratio:auto;flex:1;min-height:400px;margin-bottom:0}
+.mapside .mapv{max-width:none;aspect-ratio:auto;flex:none;height:420px;margin-bottom:0}
 .mapside .mapc{position:absolute;inset:0}
-@media(max-width:900px){.addrgrid{grid-template-columns:1fr}.mapside .mapv{flex:none;height:320px;min-height:0}}
+@media(max-width:900px){.addrgrid{grid-template-columns:1fr}}
+.amapx:not(:empty){margin-top:14px}.amapx #locate{margin-bottom:0!important}.amapx .hint{margin:8px 0 0!important}.amapx .hint:empty{display:none}.amapx .more{margin:6px 0 0}
