@@ -130,9 +130,8 @@ export function registerExtras(app, { store, current, upstream, fail, finitePoin
 
   // Road path between two points for the tracking map. TomTom when a key is set,
   // a straight line otherwise (the page labels which it got).
-  app.get('/api/geo/route', async (req) => {
-    const from = { lat: Number(req.query.fromLat), lng: Number(req.query.fromLng) }, to = { lat: Number(req.query.toLat), lng: Number(req.query.toLng) };
-    if (!finitePoint(from) || !finitePoint(to)) throw fail(400, 'Valid locations are required.');
+  // Road path between two points, shared by the tracking route API and the order autopilot.
+  async function routeLine(from, to) {
     const straight = { line: { type: 'LineString', coordinates: [[from.lng, from.lat], [to.lng, to.lat]] }, driveMin: guess(from, to).driveMin, source: 'estimate' };
     if (!key) return straight;
     return memo(`rt:${r5(from.lat)},${r5(from.lng)}:${r5(to.lat)},${r5(to.lng)}`, 300000, async () => {
@@ -143,6 +142,11 @@ export function registerExtras(app, { store, current, upstream, fail, finitePoin
         return { line: { type: 'LineString', coordinates: pts }, driveMin: Math.max(1, Math.round(r0.summary.travelTimeInSeconds / 60)), source: 'tomtom' };
       } catch { return straight; }
     });
+  }
+  app.get('/api/geo/route', async (req) => {
+    const from = { lat: Number(req.query.fromLat), lng: Number(req.query.fromLng) }, to = { lat: Number(req.query.toLat), lng: Number(req.query.toLng) };
+    if (!finitePoint(from) || !finitePoint(to)) throw fail(400, 'Valid locations are required.');
+    return routeLine(from, to);
   });
 
   // ---- favourites and delivery preferences ----
@@ -196,5 +200,5 @@ export function registerExtras(app, { store, current, upstream, fail, finitePoin
     if (user.role !== 'business' || !user.restaurantId) throw fail(403, 'This area is for restaurant accounts.');
     return summary((await store.list('review')).filter((r) => r.restaurantId === user.restaurantId));
   });
-  return { etaFor };
+  return { etaFor, routeLine };
 }

@@ -21,7 +21,7 @@ const dr=dispatchRepo();await dr.seedDrivers([{name:'Aarav',lat:18.4640,lng:73.8
 const m=menuApp({repo:mr}),p=paymentApp({repo:paymentRepo({gateway:createMockGateway()})}),d=dispatchApp({repo:dr,realtime:createRealtime()});
 await m.listen({port:3001,host:'127.0.0.1'});await p.listen({port:3002,host:'127.0.0.1'});await d.listen({port:3003,host:'127.0.0.1'});
 const r=makeOrderMemoryRepo(),clients=createClients({menuUrl:'http://127.0.0.1:3001',paymentUrl:'http://127.0.0.1:3002',dispatchUrl:'http://127.0.0.1:3003'});
-const env={...process.env,MENU_URL:'http://127.0.0.1:3001',DISPATCH_URL:'http://127.0.0.1:3003',OPERATOR_TOKEN:process.env.OPERATOR_TOKEN||'preview-operator-only'};
+const env={...process.env,ORDER_AUTOPILOT:'0',MENU_URL:'http://127.0.0.1:3001',DISPATCH_URL:'http://127.0.0.1:3003',OPERATOR_TOKEN:process.env.OPERATOR_TOKEN||'preview-operator-only'};
 const store=memoryPlatformStore();
 // Operator account for the workspace screenshots (admin sees every action).
 const salt=randomBytes(16).toString('hex');

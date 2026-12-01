@@ -388,6 +388,7 @@ async function showPin(form) {
   const m = await osmMap(holder, point(), 15, () => staticMapFallback(box, point()));
   if (!m || !document.contains(box)) { if (!box._picker) staticMapFallback(box, point()); return; }
   const { map } = m;
+  new ResizeObserver(() => map.resize()).observe(holder);
   const pinGeo = (pt) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [pt.lng, pt.lat] } });
   const set = (pt) => { const src = map.getSource('gt-pick'); if (src) src.setData(pinGeo(pt)); };
   const update = (ll) => { lat.value = ll.lat.toFixed(6); lng.value = ll.lng.toFixed(6); saveHere({ lat: ll.lat, lng: ll.lng }); form.dispatchEvent(new Event('gather:pin')); };
@@ -526,6 +527,49 @@ function staticMapFallback(el, point) {
   const pm = document.createElement('i'); pm.className = 'pinm'; pm.innerHTML = icon('pin', 34);
   el.append(img, pm);
 }
+/* Swiggy/Zomato-style rider: a delivery-bike icon on a circular badge, drawn once
+   on a canvas and rotated with the direction of travel. */
+const riderBadge = (map) => new Promise((resolve) => {
+  if (map.hasImage('rider')) return resolve();
+  const size = 64, cv = document.createElement('canvas'); cv.width = cv.height = size;
+  const x = cv.getContext('2d');
+  x.beginPath(); x.arc(size / 2, size / 2, size / 2 - 4, 0, Math.PI * 2); x.fillStyle = '#e5412d'; x.fill();
+  x.lineWidth = 5; x.strokeStyle = '#ffffff'; x.stroke();
+  const done = () => { try { if (!map.hasImage('rider')) map.addImage('rider', x.getImageData(0, 0, size, size), { pixelRatio: 2 }); } catch { /* rider badge stays a plain dot */ } resolve(); };
+  const im = new Image();
+  im.onload = () => { x.drawImage(im, size / 2 - 17, size / 2 - 17, 34, 34); done(); };
+  im.onerror = done;
+  im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(icon('bike', 34).replace('<svg ', '<svg fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" '));
+});
+/* Walk a road polyline by fraction of its length, with the bearing of the segment
+   under the rider. Flat-earth math is fine at city scale. */
+const lineNav = (coords) => {
+  const seg = []; let total = 0;
+  for (let i = 1; i < coords.length; i++) {
+    const dy = (coords[i][1] - coords[i - 1][1]) * 111000, dx = (coords[i][0] - coords[i - 1][0]) * 111000 * Math.cos(coords[i - 1][1] * Math.PI / 180);
+    const d = Math.hypot(dx, dy); seg.push({ d, dx, dy }); total += d;
+  }
+  const at = (frac) => {
+    let want = Math.max(0, Math.min(1, frac)) * total;
+    for (let i = 1; i < coords.length; i++) {
+      const g = seg[i - 1];
+      if (want <= g.d || i === coords.length - 1) {
+        const t = g.d ? Math.min(1, want / g.d) : 0;
+        const bearing = (Math.atan2(g.dx, g.dy) * 180 / Math.PI + 360) % 360;
+        return { lat: coords[i - 1][1] + (coords[i][1] - coords[i - 1][1]) * t, lng: coords[i - 1][0] + (coords[i][0] - coords[i - 1][0]) * t, bearing };
+      }
+      want -= g.d;
+    }
+    return { lat: coords.at(-1)[1], lng: coords.at(-1)[0], bearing: 0 };
+  };
+  const project = (p) => {
+    let best = 0, bi = 0;
+    for (let i = 0; i < coords.length; i++) { const d = (coords[i][1] - p.lat) ** 2 + (coords[i][0] - p.lng) ** 2; if (i === 0 || d < best) { best = d; bi = i; } }
+    let acc = 0; for (let i = 0; i < bi; i++) acc += seg[i].d;
+    return total ? acc / total : 0;
+  };
+  return { at, project };
+};
 /* Tracking map, drawn like Waypoint's Today map: the driver starts at the restaurant,
    the road path is the real route between restaurant and dropoff (a dashed line when
    only a straight estimate is available), pins are ring dots, and the ETA comes from
@@ -533,13 +577,23 @@ function staticMapFallback(el, point) {
 async function mountTrackMap(el, o) {
   const rest = state.restaurants.find((r) => r._id === o.restaurantId);
   const from = rest && Number.isFinite(rest.lat) && Number.isFinite(rest.lng) ? { lat: rest.lat, lng: rest.lng } : null;
-  el.hidden = true; el.innerHTML = '';
+  el.hidden = false; el.innerHTML = '';
   const m = await osmMap(el, from || o.address, 14, () => staticMapFallback(el, o.address));
   if (!m) { staticMapFallback(el, o.address); return null; }
-  el.hidden = false;
   const { ml, map } = m;
+  new ResizeObserver(() => map.resize()).observe(el);
+  await riderBadge(map);
   const dpos = Number.isFinite(o.driver?.lat) ? { lat: o.driver.lat, lng: o.driver.lng } : from;
-  const pt = (pnt, k) => ({ type: 'Feature', properties: { k }, geometry: { type: 'Point', coordinates: [pnt.lng, pnt.lat] } });
+  const pt = (pnt, k, extra = {}) => ({ type: 'Feature', properties: { k, ...extra }, geometry: { type: 'Point', coordinates: [pnt.lng, pnt.lat] } });
+  const anim = { nav: null, outAt: 0, driveSec: 0, timer: 0 };
+  const setDriver = (pnt, bearing = 0) => { const src = map.getSource('gt-driver'); if (src) src.setData(pt(pnt, 'driver', { bearing })); };
+  const tick = () => {
+    if (!document.contains(el)) return;
+    const f = Math.min(1, (Date.now() - anim.outAt) / (anim.driveSec * 1000));
+    const p = anim.nav.at(f);
+    setDriver(p, p.bearing);
+    if (f < 1) anim.timer = setTimeout(tick, 250);
+  };
   const draw = () => {
     if (!map.getSource('gt-pins')) {
       const pins = [pt(o.address, 'drop')]; if (from) pins.push(pt(from, 'rest'));
@@ -547,8 +601,8 @@ async function mountTrackMap(el, o) {
       map.addLayer({ id: 'gt-pins-l', type: 'circle', source: 'gt-pins', paint: { 'circle-radius': 8, 'circle-color': '#FFFFFF', 'circle-stroke-color': MAP_INK, 'circle-stroke-width': 4 } });
     }
     if (dpos && !map.getSource('gt-driver')) {
-      map.addSource('gt-driver', { type: 'geojson', data: pt(dpos, 'driver') });
-      map.addLayer({ id: 'gt-driver-l', type: 'circle', source: 'gt-driver', paint: { 'circle-radius': 9, 'circle-color': '#e5412d', 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 3 } });
+      map.addSource('gt-driver', { type: 'geojson', data: pt(dpos, 'driver', { bearing: 0 }) });
+      map.addLayer({ id: 'gt-driver-l', type: 'symbol', source: 'gt-driver', layout: { 'icon-image': 'rider', 'icon-size': 1, 'icon-rotate': ['-', ['get', 'bearing'], 90], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
     }
   };
   map.loaded() ? draw() : map.on('load', draw);
@@ -561,9 +615,19 @@ async function mountTrackMap(el, o) {
         map.fitBounds(new ml.LngLatBounds([from.lng, from.lat], [o.address.lng, o.address.lat]), { padding: 80, maxZoom: 15 });
       };
       map.loaded() ? drawRoute() : map.on('load', drawRoute);
+      // Real-time ride: the rider's clock starts when the order went out, the route
+      // time is the same estimate the customer saw, and each server position poll
+      // re-anchors the animation so it can never drift.
+      if (o.stage === 'OUT_FOR_DELIVERY') {
+        anim.nav = lineNav(rt.line.coordinates);
+        anim.driveSec = Math.max(60, rt.driveMin * 60);
+        const outEv = (o.events || []).find((e) => e.stage === 'OUT_FOR_DELIVERY');
+        anim.outAt = outEv ? new Date(outEv.at).getTime() : Date.now() - anim.nav.project(dpos || from) * anim.driveSec * 1000;
+        tick();
+      }
     } catch { /* the pins still show where it is */ }
   }
-  return { map, moveDriver: (lat2, lng2) => { const src = map.getSource('gt-driver'); if (src) src.setData(pt({ lat: lat2, lng: lng2 }, 'driver')); } };
+  return { map, moveDriver: (lat2, lng2) => { if (anim.nav) { anim.outAt = Date.now() - anim.nav.project({ lat: lat2, lng: lng2 }) * anim.driveSec * 1000; } else setDriver({ lat: lat2, lng: lng2 }); } };
 }
 async function renderOrder(id) {
   main.innerHTML = '<div class="skel" style="margin-top:20px"></div>';
@@ -702,7 +766,7 @@ function drawListing(pane, rest, draw) {
 /* ---------- settings ---------- */
 async function renderSettings() {
   if (!state.user) { location.hash = 'account?next=settings'; return; }
-  main.innerHTML = `<h1 class="page-title"><small>${h(state.user.email)}</small>Settings</h1><div class="two even"><form class="panel" id="pf"><h3 class="sub">${icon('bike', 20)}Delivery preferences</h3>${prefsForm(state.user.prefs || {})}<p class="err" id="prerr" role="alert"></p><button class="btn" type="submit">${icon('check', 18)}Save preferences</button></form><div class="panel"><h3 class="sub">${icon('heart', 20)}Favorites</h3><div id="favlist"></div></div></div><details class="more credits"><summary>${icon('pin', 18)}Map and data credits</summary><p class="hint">Map data © OpenStreetMap contributors, available under the Open Database License (ODbL). Tile schema and cartography © OpenMapTiles (CC BY 4.0). Tiles provided by OpenFreeMap. Rendering by MapLibre GL JS (vendored in assets/vendor). Routing, traffic and arrival estimates by TomTom. Restaurant photos supplied by the project owner. Craving photos from Wikimedia Commons, see assets/crave/CREDITS.json.</p><p class="hint clinks"><a class="lnk" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap data and copyright</a> &middot; <a class="lnk" href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License (ODbL)</a> &middot; <a class="lnk" href="https://github.com/openmaptiles/openmaptiles/blob/master/LICENSE.md" target="_blank" rel="noopener">OpenMapTiles attribution and license</a> &middot; <a class="lnk" href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap tile provider</a> &middot; <a class="lnk" href="https://github.com/maplibre/maplibre-gl-js/blob/main/LICENSE.txt" target="_blank" rel="noopener">MapLibre GL JS license</a></p></details>`;
+  main.innerHTML = `<h1 class="page-title"><small>${h(state.user.email)}</small>Settings</h1><div class="two even"><form class="panel" id="pf">${prefsForm(state.user.prefs || {})}<p class="err" id="prerr" role="alert"></p><button class="btn" type="submit">${icon('check', 18)}Save preferences</button></form><div class="panel"><h3 class="sub">${icon('heart', 20)}Favorites</h3><div id="favlist"></div></div></div><details class="more credits"><summary>${icon('pin', 18)}Map and data credits</summary><p class="hint">Map data © OpenStreetMap contributors, available under the Open Database License (ODbL). Tile schema and cartography © OpenMapTiles (CC BY 4.0). Tiles provided by OpenFreeMap. Rendering by MapLibre GL JS (vendored in assets/vendor). Routing, traffic and arrival estimates by TomTom. Restaurant photos supplied by the project owner. Craving photos from Wikimedia Commons, see assets/crave/CREDITS.json.</p><p class="hint clinks"><a class="lnk" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap data and copyright</a> &middot; <a class="lnk" href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License (ODbL)</a> &middot; <a class="lnk" href="https://github.com/openmaptiles/openmaptiles/blob/master/LICENSE.md" target="_blank" rel="noopener">OpenMapTiles attribution and license</a> &middot; <a class="lnk" href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap tile provider</a> &middot; <a class="lnk" href="https://github.com/maplibre/maplibre-gl-js/blob/main/LICENSE.txt" target="_blank" rel="noopener">MapLibre GL JS license</a></p></details>`;
   const f = $('#pf'); bindPrefs(f);
   f.onsubmit = async (ev) => { ev.preventDefault(); try { await savePrefs(f); toast('Preferences saved'); } catch (err) { $('#prerr').textContent = err.message; } };
   const list = () => {

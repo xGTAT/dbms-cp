@@ -2,7 +2,7 @@ import { randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual, createHas
 import { promisify } from 'node:util';
 import { priceLine } from '../../menu/src/pricing.js';
 import { createKitchenQueue, registerGroups } from './groups.js';
-import { registerExtras } from './extras.js';
+import { registerExtras, crowFlies } from './extras.js';
 const scrypt = promisify(scryptCb);
 const digest = s => createHash('sha256').update(s).digest('hex');
 const publicUser = u => ({ id: u.id, name: u.name, email: u.email, address: u.address || null, role: u.role || 'customer', restaurantId: u.restaurantId || null, favorites: u.favorites || [], prefs: u.prefs || { delivery: [], note: '' } });
@@ -234,6 +234,68 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
   const kitchen=createKitchenQueue({store,repo,upstream});
   registerGroups(app,{store,current,upstream,placeOrder,present,fail,finitePoint,kitchen,restaurantId,pickup,env});
   extras=registerExtras(app,{store,current,upstream,fail,finitePoint,env,kitchen,present,log});
+
+  // Order autopilot: a placed order cooks in well under a minute, goes out for
+  // delivery, and the rider then follows the real road route in real time,
+  // arriving on the estimate. The sweeper only fills steps nobody took, so the
+  // kitchen and driver apps always win. Off unless ORDER_AUTOPILOT=1.
+  if (env.ORDER_AUTOPILOT === '1') {
+    const prepMs=Math.max(5000,Number(env.AUTO_PREP_MS||20000));
+    const readyMs=Math.max(prepMs+5000,Number(env.AUTO_READY_MS||45000));
+    const tickMs=Math.max(2000,Number(env.AUTO_TICK_MS||4000));
+    const road=new Map();
+    const posAt=(line,frac)=>{
+      const segs=[];let total=0;
+      for(let i=1;i<line.length;i++){const d=crowFlies({lat:line[i-1][1],lng:line[i-1][0]},{lat:line[i][1],lng:line[i][0]});segs.push(d);total+=d;}
+      let want=Math.max(0,Math.min(1,frac))*total;
+      for(let i=1;i<line.length;i++){
+        if(want<=segs[i-1]||i===line.length-1){const t=segs[i-1]?Math.min(1,want/segs[i-1]):0;return{lat:line[i-1][1]+(line[i][1]-line[i-1][1])*t,lng:line[i-1][0]+(line[i][0]-line[i-1][0])*t};}
+        want-=segs[i-1];
+      }
+      return{lat:line.at(-1)[1],lng:line.at(-1)[0]};
+    };
+    const pushLocation=async(orderId,lat,lng)=>{
+      await store.put('location',orderId,{lat,lng,at:Date.now()});
+      try{const a=await upstream('dispatch',`/assignments/${orderId}`);await upstream('dispatch','/location',{driverId:a.driver_id,orderId,lat,lng});}catch{/* the order page reads the platform store */}
+    };
+    const sweep=async()=>{
+      const cs=(store.recentOrders?await store.recentOrders():await store.list('checkout')).slice(0,50);
+      const now=Date.now();
+      for(const c of cs){
+        try{
+          const order=await repo.getOrder(c.orderId);
+          if(order.status!=='CONFIRMED'){road.delete(c.orderId);continue;}
+          let f=await store.get('fulfillment',c.orderId);
+          if(!f){f={stage:'CONFIRMED',events:[{stage:'CONFIRMED',at:new Date(now).toISOString(),by:'autopilot'}]};if(!await store.insert('fulfillment',c.orderId,f))continue;}
+          if(f.stage==='DELIVERED'){road.delete(c.orderId);continue;}
+          const elapsed=now-new Date(f.events[0].at).getTime();
+          if(f.stage==='CONFIRMED'&&elapsed>=prepMs)await advanceOrder(c.orderId,'Kitchen');
+          else if(f.stage==='PREPARING'&&elapsed>=readyMs)await advanceOrder(c.orderId,'Kitchen');
+          else if(f.stage==='READY')await advanceOrder(c.orderId,'Dispatch');
+          else if(f.stage==='OUT_FOR_DELIVERY'){
+            let a=road.get(c.orderId);
+            if(!a){
+              const outEv=[...f.events].reverse().find(e=>e.stage==='OUT_FOR_DELIVERY');
+              const to={lat:c.address.lat,lng:c.address.lng},pk=order.pickup||pickup;
+              let line=[[pk.lng,pk.lat],[to.lng,to.lat]],driveSec=Math.max(60,crowFlies(pk,to)*1.35/1000/20*3600);
+              try{const rt=extras?.routeLine?await extras.routeLine(pk,to):null;if(rt){line=rt.line.coordinates;driveSec=Math.max(60,rt.driveMin*60);}}catch{/* straight-line fallback */}
+              a={line,driveSec,outAt:outEv?new Date(outEv.at).getTime():now};road.set(c.orderId,a);
+            }
+            const frac=(now-a.outAt)/(a.driveSec*1000);
+            if(frac>=1){
+              await pushLocation(c.orderId,c.address.lat,c.address.lng);
+              await advanceOrder(c.orderId,'Driver',{cash:true}).catch(()=>{});
+              road.delete(c.orderId);
+            } else {
+              const pos=posAt(a.line,frac);
+              await pushLocation(c.orderId,pos.lat,pos.lng);
+            }
+          }
+        }catch(err){log?.warn?.('autopilot.sweep',{orderId:c.orderId,err:String(err?.message||err)});}
+      }
+    };
+    setInterval(()=>sweep().catch(()=>{}),tickMs).unref();
+  }
   app.get('/api/orders',async req=>{const u=await current(req);const cs=(store.customerOrders?await store.customerOrders(u.id):(await store.list('checkout')).filter(c=>c.customerId===u.id)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,100);return{orders:await Promise.all(cs.map(present))};});
   app.get('/api/orders/:id',async req=>{const c=await owned(req,req.params.id),o=await present(c);return{...o,ahead:['CONFIRMED','PREPARING'].includes(o.stage)?await kitchen.aheadOf(c):0};});
   app.post('/api/orders/:id/cancel',async req=>{
@@ -277,9 +339,25 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
   app.get('/api/admin/payments',async req=>{await operator(req,['admin']);return{payments:await upstream('payment','/payments')};});
   app.get('/api/admin/sagas',async req=>{await operator(req,['admin']);return{sagas:await repo.listSagas(200)};});
   app.get('/api/admin/sagas/:id',async req=>{await operator(req,['admin']);return repo.sagaReport(req.params.id);});
+  // One fulfillment step. Side effects are idempotent; a crash before the
+  // compare-and-set can be retried. Shared by the operator route and the autopilot.
+  async function advanceOrder(id, actorName, { cash = false } = {}) {
+    const checkout=await store.get('checkout',id);if(!checkout)throw fail(404,'Order not found.');
+    const order=await repo.getOrder(id);if(order.status!=='CONFIRMED')throw fail(409,'Only confirmed orders can be fulfilled.');
+    const old=await store.get('fulfillment',id),stage=old?.stage||'CONFIRMED',next=transitions[stage];
+    if(!next)throw fail(409,'Order changed. Refresh before continuing.');
+    if(next==='PREPARING')await upstream('menu','/commands/consume',{orderId:id});
+    if(next==='DELIVERED'){
+      if(checkout.payment==='cod'&&cash!==true)throw fail(400,'Confirm cash was collected before completing delivery.');
+      await upstream('dispatch','/commands/release',{orderId:id});
+    }
+    const value={stage:next,events:[...(old?.events||[]),{stage:next,at:new Date().toISOString(),by:actorName}],cashCollected:next==='DELIVERED'&&checkout.payment==='cod'};
+    const saved=old?await store.cas('fulfillment',id,old,value):await store.insert('fulfillment',id,value);
+    if(!saved)throw fail(409,'Order changed. Refresh before continuing.');
+    return next;
+  }
   app.post('/api/operator/orders/:id/advance',async req=>{
     const id=req.params.id,checkout=await store.get('checkout',id);if(!checkout)throw fail(404,'Order not found.');
-    const order=await repo.getOrder(id);if(order.status!=='CONFIRMED')throw fail(409,'Only confirmed orders can be fulfilled.');const checkout0=await store.get('checkout',id)||{};
     const old=await store.get('fulfillment',id),stage=old?.stage||'CONFIRMED',next=transitions[stage];
     if(req.body?.stage!==next||!next)throw fail(409,'Order changed. Refresh before continuing.');
     // Kitchen stages belong to the kitchen role, road stages to the driver role.
@@ -288,15 +366,8 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
       try{const u=await current(req);if(u.role==='business'&&u.restaurantId===(checkout.restaurantId||restaurantId))actor={name:u.name};}catch{/* fall through to operator check */}
     }
     if(!actor)actor=await operator(req,['PREPARING','READY'].includes(next)?['admin','kitchen']:['admin','driver']);
-    // Side effects are idempotent. A crash before compare-and-set can be retried.
-    if(next==='PREPARING')await upstream('menu','/commands/consume',{orderId:id});
-    if(next==='DELIVERED'){
-      if(checkout0.payment==='cod'&&req.body.cashCollected!==true)throw fail(400,'Confirm cash was collected before completing delivery.');
-      await upstream('dispatch','/commands/release',{orderId:id});
-    }
-    const value={stage:next,events:[...(old?.events||[]),{stage:next,at:new Date().toISOString(),by:actor.name}],cashCollected:next==='DELIVERED'&&checkout0.payment==='cod'};
-    const saved=old?await store.cas('fulfillment',id,old,value):await store.insert('fulfillment',id,value);
-    if(!saved)throw fail(409,'Order changed. Refresh before continuing.');return present(checkout);
+    await advanceOrder(id,actor.name,{cash:req.body.cashCollected===true});
+    return present(checkout);
   });
   app.post('/api/operator/orders/:id/cancel',async req=>{
     await operator(req,['admin','kitchen']);
