@@ -62,6 +62,7 @@ const P = {
 };
 export const icon = (n, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.bag}</svg>`;
 export const vegMark = (veg) => `<span class="veg ${veg ? '' : 'nv'}" title="${veg ? 'Veg' : 'Non-veg'}" role="img" aria-label="${veg ? 'Veg' : 'Non-veg'}"><i></i></span>`;
+export const dietMark = (d) => d === 'mixed' ? `<span class="vegp" title="Veg and non-veg" role="img" aria-label="Veg and non-veg">${vegMark(true)}${vegMark(false)}</span>` : vegMark(d === 'veg');
 
 export async function api(path, options = {}) {
   const r = await fetch(`/api${path}`, {

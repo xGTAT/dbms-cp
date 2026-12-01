@@ -288,6 +288,7 @@ h3.sub{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.
 .veg,.rc .r .veg,.meta .veg,.cover .m .veg{position:relative;display:inline-block;flex:none;box-sizing:border-box;width:18px;height:18px;padding:0;border:2px solid var(--g);border-radius:4px;background:#fff;vertical-align:middle}
 .veg i{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--g)}
 .veg.nv{border-color:var(--red)}.veg.nv i{background:var(--red)}
+.vegp{display:inline-flex;gap:3px;flex:none;vertical-align:middle}
 
 /* category dropdown */
 .dd{position:relative;flex:none}.ddb{cursor:pointer;padding-right:14px}.ddb .car{width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px);margin-left:4px;transition:transform .2s}.ddb[aria-expanded=true] .car{transform:rotate(-135deg)}

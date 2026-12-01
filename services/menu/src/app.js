@@ -64,14 +64,27 @@ export function buildApp({ repo, devToggles = false, log = null }) {
     items: await repo.getMenu(req.params.restaurantId),
   }));
 
+  // Diet comes from the actual dishes: a place serving both veg and non-veg (or
+  // egg) dishes is mixed, not non-veg. With no tagged dishes on record, fall
+  // back to the owner-set pure-veg flag.
+  const dietOf = (items) => {
+    let v = false, n = false;
+    for (const i of items) {
+      if (i.available === false) continue;
+      const t = i.tags || [];
+      if (t.includes('non-veg') || t.includes('egg')) n = true; else if (t.includes('veg')) v = true;
+    }
+    return v && n ? 'mixed' : n ? 'non-veg' : v ? 'veg' : null;
+  };
   app.get('/restaurants', async () => {
     const list = await repo.listRestaurants();
-    return { restaurants: await Promise.all(list.map(async (r) => ({ ...r, itemCount: (await repo.getMenu(r._id)).filter((i) => i.available !== false).length }))) };
+    return { restaurants: await Promise.all(list.map(async (r) => { const items = await repo.getMenu(r._id); return { ...r, itemCount: items.filter((i) => i.available !== false).length, diet: dietOf(items) || (r.veg ? 'veg' : 'non-veg') }; })) };
   });
   app.get('/restaurants/:id', async (req) => {
     const restaurant = await repo.getRestaurant(req.params.id);
     if (!restaurant) throw new ApiError(404, 'NOT_FOUND', 'Restaurant not found');
-    return { restaurant, items: await repo.getMenu(req.params.id) };
+    const items = await repo.getMenu(req.params.id);
+    return { restaurant: { ...restaurant, diet: dietOf(items) || (restaurant.veg ? 'veg' : 'non-veg') }, items };
   });
   app.post('/commands/restaurant-put', async (req) => {
     const r = cleanRestaurant(req.body || {});
