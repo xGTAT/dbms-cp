@@ -476,7 +476,7 @@ h3.sub{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.
 .card,.cv,.ffc,.ag{transition:transform .28s cubic-bezier(.2,.8,.3,1.15),box-shadow .25s}
 .rv{transition:opacity .45s cubic-bezier(.16,.84,.3,1),transform .45s cubic-bezier(.16,.84,.3,1)}
 #toast{transition:opacity .18s,transform .22s cubic-bezier(.2,1.2,.3,1)}
-.ib,.favb{position:relative}
+.ib,.favb.in{position:relative}
 .ib::after,.favb::after{content:"";position:absolute;inset:-6px}
 .step button{position:relative}
 .step button::after{content:"";position:absolute;inset:-6px}
