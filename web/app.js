@@ -1154,26 +1154,32 @@ function invitePanel(g) {
   const url = shareUrl(g.code);
   return `<div class="invite"><h4>${icon('link', 18)}Invite friends and family</h4>${/^(localhost|127\.|10\.|192\.168\.|\[?::1)/.test(location.hostname) ? '' : `<input class="lnk-in" id="glink" readonly value="${h(url)}" aria-label="Invite link">`}<div class="irow"><button class="btn sec sm" id="gcopy">${icon('link', 18)}Copy link</button>${navigator.share ? `<button class="btn sec sm" id="gshare">${icon('share', 18)}Share</button>` : ''}</div></div>`;
 }
+let groupPay = null;
+function payOptions() {
+  const v = groupPay || (state.user?.prefs?.payment === 'cod' ? 'cod' : 'mock');
+  return `<div class="payrow" id="gpayrow"><label class="payc ${v === 'mock' ? 'on' : ''}"><input type="radio" name="gpay" value="mock" ${v === 'mock' ? 'checked' : ''} hidden><span>${icon('card', 20)}Pay now</span></label><label class="payc ${v === 'cod' ? 'on' : ''}"><input type="radio" name="gpay" value="cod" ${v === 'cod' ? 'checked' : ''} hidden><span>${icon('cash', 20)}Cash on delivery</span></label></div>`;
+}
 function groupPanel(g) {
   const me = g.shares.find((s) => s.userId === g.me), host = g.me === g.hostId, locked = g.status === 'LOCKED', open = g.status === 'OPEN';
   const paidN = g.shares.filter((s) => s.subtotalMinor && s.paid).length, owingN = g.shares.filter((s) => s.subtotalMinor).length;
   const people = g.shares.map((s) => `<div class="gm"><div class="gh"><b>${icon('user', 16)}${s.userId === g.me ? 'You' : h(s.name)}${s.host ? ' <span class="tag">Host</span>' : ''}</b>${g.status !== 'OPEN' && s.subtotalMinor ? `<span class="tag ${s.paid ? '' : 'wait'}">${s.paid ? 'Paid' : 'Not paid'}</span>` : ''}</div>${s.lines.length ? s.lines.map((l) => `<div class="cl"><span class="nm">${vegMark(l.veg)}<span>${l.qty > 1 ? `${l.qty} × ` : ''}${h(l.name)}${l.modifiers.length ? `<br><small class="hint">${h(l.modifiers.map((m) => modLabel(state.rest?.items, l.itemId, m)).join(', '))}</small>` : ''}</span></span>${open && s.userId === g.me ? `<div class="step"><button data-lid="${h(l.id)}" data-q="${l.qty - 1}" aria-label="Fewer ${h(l.name)}">${icon('minus', 16)}</button><b>${l.qty}</b><button data-lid="${h(l.id)}" data-q="${l.qty + 1}" aria-label="More ${h(l.name)}">${icon('plus', 16)}</button></div>` : ''}<b>${money(l.qty * l.unitMinor)}</b></div>`).join('') : `<p class="hint" style="padding:6px 0 4px">Nothing added yet.</p>`}${s.lines.length ? `<div class="row sub"><span>${s.userId === g.me ? 'Your share' : 'Share'}</span><span>${money(s.subtotalMinor)}</span></div>` : ''}</div>`).join('');
   let action = '';
   if (open) action = host ? `<button class="btn" id="glock" ${g.totalMinor ? '' : 'disabled'}>Lock order and collect shares ${icon('arrow', 20)}</button><button class="btn sec sm danger" id="gcancel">Cancel group order</button>` : `<p class="hint">${h(g.hostName)} will lock the order when everyone has added their items.</p><button class="btn sec sm danger" id="gleave">Leave group</button>`;
-  else if (locked) action = `${me?.subtotalMinor && !me.paid ? `<button class="btn" id="gpay">Pay my share · ${money(me.subtotalMinor)}</button>` : me?.paid ? `<p class="qline">${icon('check', 18)}<span>You paid ${money(me.subtotalMinor)}.</span></p>` : `<p class="hint">You have no items in this order.</p>`}${host && paidN === 0 ? `<button class="btn sec sm" id="gunlock">Unlock to edit</button>` : ''}${host ? `<button class="btn sec sm danger" id="gcancel">Cancel group order</button>` : ''}`;
+  else if (locked) action = `${me?.subtotalMinor && !me.paid ? `${payOptions()}<button class="btn" id="gpay">Pay my share · ${money(me.subtotalMinor)}</button>` : me?.paid ? `<p class="qline">${icon('check', 18)}<span>You paid ${money(me.subtotalMinor)}.</span></p>` : `<p class="hint">You have no items in this order.</p>`}${host && paidN === 0 ? `<button class="btn sec sm" id="gunlock">Unlock to edit</button>` : ''}${host ? `<button class="btn sec sm danger" id="gcancel">Cancel group order</button>` : ''}`;
   else if (g.status === 'CANCELLED') action = `<p class="qline">${icon('x', 18)}<span>This group order was cancelled. Nothing was charged.</span></p>`;
   else if (g.order) {
     const o = g.order, bad = o.status === 'CANCELLED';
     action = `<div class="railw">${railHtml(bad ? 'CONFIRMED' : o.stage)}</div><p class="qline big">${bad ? `${icon('x', 20)}<span>The order was cancelled. Everyone is refunded.</span>` : o.ahead > 0 ? `${icon('receipt', 20)}<span>${o.ahead} ${o.ahead === 1 ? 'order is' : 'orders are'} ahead of yours.</span>` : `${icon('check', 20)}<span>${h(stageLabel[o.stage] || 'Placed')}${o.driver ? ` · ${h(o.driver.name)} is your driver` : ''}</span>`}</p>${o.isHost ? `<a class="btn sec sm" href="#order/${h(o.orderId)}" style="margin-top:12px;width:100%">${icon('arrow', 18)}Full tracking</a>` : ''}`;
   }
   groupPanel.people = people;
-  const sumHead = `<h3>${icon('users', 22)}Group order<span class="tag" style="margin-left:auto">${GROUP_STATUS[g.status]}</span></h3>`;
+  const sumHead = `<h3>${icon('users', 22)}Group order${locked || (g.status === 'PLACED' && owingN) ? `<span class="tag gcount ${owingN && paidN === owingN ? 'ok' : ''}" id="gcount" aria-label="${paidN} of ${owingN} paid">${paidN}/${owingN}</span>` : `<span class="tag" style="margin-left:auto">${GROUP_STATUS[g.status]}</span>`}</h3>`;
   const total = `<div class="row t"><span>Group total</span><span>${money(g.totalMinor)}</span></div>`;
   if (!open) return `${sumHead}${locked ? invitePanel(g) : ''}${total}${g.queue && locked ? `<p class="qline">${icon('clock', 18)}<span>${queueText(g.queue)}. Ready in about ${g.queue.etaMin} min.</span></p>` : ''}${action}`;
   return `${sumHead}${invitePanel(g)}<div class="gms">${people}</div>${total}${g.queue && (open || locked) ? `<p class="qline">${icon('clock', 18)}<span>${queueText(g.queue)}. Ready in about ${g.queue.etaMin} min.</span></p>` : ''}${action}`;
 }
-function groupPeople() {
-  return `<h3>${icon('users', 22)}Participants</h3><div class="gms">${groupPanel.people}</div>`;
+function groupPeople(g) {
+  const ad = g.address, det = ad ? `<div class="gpeople gdet"><h3>${icon('pin', 22)}Delivery</h3><div class="drow"><b>${h(ad.line)}</b>${ad.phone ? `<span>${h(ad.phone)}</span>` : ''}${ad.note ? `<span>${h(ad.note)}</span>` : ''}</div></div>` : '';
+  return `<div class="gpeople"><h3>${icon('users', 22)}Participants</h3><div class="gms">${groupPanel.people}</div></div>${det}`;
 }
 function liftGroupAction() {
   const gp = $('#gp'), bar = $('#gact'); if (!gp || !bar || !$('#gm')) return;
@@ -1189,6 +1195,7 @@ function liftGroupAction() {
 async function renderGroup(code) {
   code = String(code || '').toUpperCase();
   if (!state.user) { location.hash = `account?next=${encodeURIComponent('g/' + code)}`; return; }
+  main.classList.add('wide');
   main.innerHTML = '<div class="skel" style="margin-top:20px"></div>';
   let g = await api(`/groups/${encodeURIComponent(code)}`), items = null, shown = null;
   const act = async (path, method = 'POST', body = {}) => { try { g = await api(`/groups/${code}${path}`, { method, body }); paint(true); } catch (err) { toast(err.message); } };
@@ -1198,7 +1205,8 @@ async function renderGroup(code) {
     const sh = $('#gshare'); if (sh) sh.onclick = () => navigator.share({ title: `Order at ${g.restaurantName}`, text: 'Join my order on gather.', url: shareUrl(code) }).catch(() => {});
     $$('[data-lid]', el).forEach((b) => b.onclick = () => act(`/lines/${b.dataset.lid}`, 'PUT', { qty: Number(b.dataset.q) }));
     const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
-    on('#gpay', () => act('/pay'));
+    $$('#gpayrow input').forEach((r) => r.addEventListener('change', () => { groupPay = r.value; $$('#gpayrow .payc').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked)); }));
+    on('#gpay', () => act('/pay', 'POST', { payment: groupPay || (state.user?.prefs?.payment === 'cod' ? 'cod' : 'mock') }));
     on('#gunlock', () => act('/unlock'));
     on('#gcancel', () => { if (confirm('Cancel this group order for everyone?')) act('/cancel'); });
     on('#gleave', async () => { if (!confirm('Leave this group order?')) return; try { await api(`/groups/${code}/leave`, { method: 'POST', body: {} }); location.hash = 'orders'; } catch (err) { toast(err.message); } });
@@ -1222,12 +1230,12 @@ async function renderGroup(code) {
     }
     if (force || shown !== g.status || !$('#gp')) {
       shown = g.status;
-      main.innerHTML = `<div style="margin-top:18px"><a class="lnk" href="#orders">${icon('back', 18)}Orders</a></div><div class="t" style="margin-top:14px"><h1>${h(g.restaurantName)}</h1><div class="meta"><span>${icon('users', 16)}Hosted by ${h(g.hostId === g.me ? 'you' : g.hostName)}</span></div></div><div class="gwrap ${g.status === 'OPEN' ? 'gopen' : 'gdone'}">${g.status === 'OPEN' ? `<div class="gmenu" id="gm">${groupMenu(items, g)}</div>` : `<div class="gpeople" id="gl"></div>`}<aside class="gpanel" id="gp">${groupPanel(g)}</aside></div><div class="gactbar" id="gact"></div>`;
-      if ($('#gl')) $('#gl').innerHTML = groupPeople();
+      main.innerHTML = `<div style="margin-top:18px"><a class="lnk" href="#orders">${icon('back', 18)}Orders</a></div><div class="t" style="margin-top:14px"><h1>${h(g.restaurantName)}</h1><div class="meta"><span>${icon('users', 16)}Hosted by ${h(g.hostId === g.me ? 'you' : g.hostName)}</span></div></div><div class="gwrap ${g.status === 'OPEN' ? 'gopen' : 'gdone'}">${g.status === 'OPEN' ? `<div class="gmenu" id="gm">${groupMenu(items, g)}</div>` : `<div class="gleft" id="gl"></div>`}<aside class="gpanel" id="gp">${groupPanel(g)}</aside></div><div class="gactbar" id="gact"></div>`;
+      if ($('#gl')) $('#gl').innerHTML = groupPeople(g);
       liftGroupAction();
       bindMenu();
     } else {
-      const sc = scrollY; $('#gp').innerHTML = groupPanel(g); if ($('#gl')) $('#gl').innerHTML = groupPeople(); liftGroupAction(); scrollTo(0, sc);
+      const sc = scrollY; $('#gp').innerHTML = groupPanel(g); if ($('#gl')) $('#gl').innerHTML = groupPeople(g); liftGroupAction(); scrollTo(0, sc);
     }
     bindPanel(); reveal(main);
   };
@@ -1253,6 +1261,7 @@ function backHtml() {
   return `<a class="lnk backl" href="#${h(to)}">${icon('back', 18)}${label}</a>`;
 }
 async function route() {
+  main.classList.remove('wide');
   clearInterval(liveTimer);
   clearInterval(state.poller);
   const raw = location.hash.slice(1) || 'home', parts = raw.split('?')[0].split('/'), page = parts[0];

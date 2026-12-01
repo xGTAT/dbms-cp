@@ -182,7 +182,7 @@ export function registerGroups(app, { store, current, upstream, placeOrder, pres
       const mine = sum(g.lines.filter((l) => l.userId === user.id));
       if (!mine) throw fail(409, 'You have nothing in this order.');
       if (g.paid[user.id]) return { done: false };
-      g.paid[user.id] = { amountMinor: mine, at: new Date().toISOString() };
+      g.paid[user.id] = { amountMinor: mine, method: req.body?.payment === 'cod' ? 'cod' : 'mock', at: new Date().toISOString() };
       const owing = g.members.filter((m) => sum(g.lines.filter((l) => l.userId === m.id)) > 0 && !g.paid[m.id]);
       return { done: owing.length === 0, snapshot: structuredClone(g) };
     });
@@ -190,7 +190,7 @@ export function registerGroups(app, { store, current, upstream, placeOrder, pres
       const g = result.snapshot;
       const shares = g.members.map((m) => ({ userId: m.id, name: m.name, amountMinor: sum(g.lines.filter((l) => l.userId === m.id)) })).filter((x) => x.amountMinor > 0);
       try {
-        const body = { restaurantId: g.restaurantId, items: g.lines.map(({ itemId, qty, modifiers }) => ({ itemId, qty, modifiers })), address: g.address, payment: 'mock' };
+        const body = { restaurantId: g.restaurantId, items: g.lines.map(({ itemId, qty, modifiers }) => ({ itemId, qty, modifiers })), address: g.address, payment: shares.every((x) => g.paid[x.userId]?.method === 'cod') ? 'cod' : 'mock' };
         const placed = await placeOrder({ id: g.hostId, name: g.hostName }, body, `group-order-${g.code}-${g.round}`, { group: { code: g.code, shares } });
         const { group: after } = await mutate(g.code, (x) => { x.status = 'PLACED'; x.orderId = placed.orderId; });
         return view(after, user);

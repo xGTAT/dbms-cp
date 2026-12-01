@@ -535,3 +535,15 @@ h3.sub{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.
 .mapside .mapc{position:absolute;inset:0}
 @media(max-width:900px){.addrgrid{grid-template-columns:1fr}}
 .amapx:not(:empty){margin-top:14px}.amapx #locate{margin-bottom:0!important}.amapx .hint{margin:8px 0 0!important}.amapx .hint:empty{display:none}.amapx .more{margin:6px 0 0}
+
+.gleft{display:flex;flex-direction:column;gap:20px}
+.gpeople.gdet .drow{display:flex;flex-direction:column;gap:4px;font-size:15px}.gpeople.gdet .drow span{color:var(--mut)}
+.gwrap.gdone .gpanel .payrow{display:flex;gap:10px;margin-top:14px}.gwrap.gdone .gpanel .payrow+.btn{margin-top:12px}
+.wrap.wide{max-width:1680px;padding-left:48px;padding-right:48px}
+.gwrap.gopen{grid-template-columns:minmax(0,1fr) 440px}
+@media(max-width:700px){.wrap.wide{padding-left:18px;padding-right:18px}.gwrap.gdone .gpanel .payrow{flex-direction:column}}
+
+@media(max-width:900px){.gwrap.gopen{grid-template-columns:minmax(0,1fr)}}
+
+.gpanel h3 .gcount{margin-left:auto;background:#141414;color:#fff;font-size:16px;font-weight:800;letter-spacing:.01em;padding:5px 14px;transition:background .3s}
+.gpanel h3 .gcount.ok{background:var(--g)}
