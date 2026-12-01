@@ -14,5 +14,5 @@ export default [
     },
   },
   { files: ['web/**/*.js'], languageOptions: { globals: { ...globals.browser } } },
-  { ignores: ['node_modules/', 'coverage/', 'web/vendor/'] },
+  { ignores: ['node_modules/', 'coverage/', 'web/vendor/', 'web/assets/vendor/'] },
 ];

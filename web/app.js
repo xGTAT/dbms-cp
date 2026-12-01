@@ -1,4 +1,3 @@
-/* global google */
 import { $, $$, h, money, when, read, icon, vegMark, api, toast, reveal, readImage } from './lib.js';
 
 const main = $('#main'), modal = $('#modal'), modalBody = $('#modal-body');
@@ -373,20 +372,32 @@ function renderCart() {
   const refresh = () => { renderCart(); };
   bindSteppers(main, refresh);
 }
-const geoBlock = (a = {}, label = 'Use my location') => `<button type="button" class="btn sec sm" id="locate" style="margin-bottom:8px">${icon('pin', 18)}${label}</button><div class="mapv" id="mapv" hidden><img id="mapimg" alt="Your pinned location on the map"><i class="pinm">${icon('pin', 34)}</i></div><p class="hint" id="lhint" style="margin-bottom:8px">${Number.isFinite(Number(a.lat)) && a.lat !== '' && a.lat != null ? 'Location set.' : ''}</p><details class="more"><summary>Enter coordinates instead</summary><div class="cols"><label class="fld"><span>Latitude</span><input name="lat" type="number" step="any" min="-90" max="90" value="${h(a.lat ?? '')}"></label><label class="fld"><span>Longitude</span><input name="lng" type="number" step="any" min="-180" max="180" value="${h(a.lng ?? '')}"></label></div></details>`;
+const geoBlock = (a = {}, label = 'Use my location') => `<button type="button" class="btn sec sm" id="locate" style="margin-bottom:8px">${icon('pin', 18)}${label}</button><div class="mapv" id="mapv" hidden><div class="mapc" id="mapc"></div></div><p class="hint" id="lhint" style="margin-bottom:8px">${Number.isFinite(Number(a.lat)) && a.lat !== '' && a.lat != null ? 'Location set.' : ''}</p><details class="more"><summary>Enter coordinates instead</summary><div class="cols"><label class="fld"><span>Latitude</span><input name="lat" type="number" step="any" min="-90" max="90" value="${h(a.lat ?? '')}"></label><label class="fld"><span>Longitude</span><input name="lng" type="number" step="any" min="-180" max="180" value="${h(a.lng ?? '')}"></label></div></details>`;
 const HERE_KEY = 'gather.here';
 const here = () => { try { const p = JSON.parse(localStorage.getItem(HERE_KEY) || 'null'); return p && Number.isFinite(p.lat) && Number.isFinite(p.lng) ? p : null; } catch { return null; } };
 const saveHere = (p) => { try { localStorage.setItem(HERE_KEY, JSON.stringify(p)); } catch { /* storage off */ } };
 const hasPin = (form) => form.elements.lat.value !== '' && form.elements.lng.value !== '' && Number.isFinite(Number(form.elements.lat.value)) && Number.isFinite(Number(form.elements.lng.value));
 const addressFields = (a = {}) => `<label class="fld"><span>${icon('pin', 18)}Address</span><textarea name="line" required minlength="8" maxlength="300" autocomplete="street-address">${h(a.line || '')}</textarea></label><label class="fld"><span>${icon('phone', 18)}Phone</span><input name="phone" type="tel" inputmode="tel" required pattern="[0-9+ \\x2d]{8,20}" autocomplete="tel" value="${h(a.phone || '')}"></label>${geoBlock(a)}<label class="fld"><span>${icon('edit', 18)}Note <small class="opt">Optional</small></span><input name="note" maxlength="200" value="${h(a.note || '')}"></label>`;
-function showPin(form) {
+async function showPin(form) {
   const box = $('#mapv', form) || $('#mapv'); if (!box || !hasPin(form)) return;
   const { lat, lng } = form.elements;
-  $('#mapimg').src = `/api/geo/map?lat=${Number(lat.value)}&lng=${Number(lng.value)}&zoom=16`; box.hidden = false;
+  const point = () => ({ lat: Number(lat.value), lng: Number(lng.value) });
+  box.hidden = false;
+  if (box._picker) { box._picker.mk.setLngLat([point().lng, point().lat]); box._picker.map.jumpTo({ center: [point().lng, point().lat] }); return; }
+  const holder = $('#mapc', box) || box;
+  const m = await osmMap(holder, point(), 15);
+  if (!m || !document.contains(box)) { if (!box._picker) staticMapFallback(box, point()); return; }
+  const mk = mlMarker(m.ml, { draggable: true, color: '#d93025' }).setLngLat([point().lng, point().lat]).addTo(m.map);
+  const update = (ll) => { lat.value = ll.lat.toFixed(6); lng.value = ll.lng.toFixed(6); saveHere({ lat: ll.lat, lng: ll.lng }); form.dispatchEvent(new Event('gather:pin')); };
+  mk.on('dragend', () => update(mk.getLngLat()));
+  m.map.on('click', (ev) => { mk.setLngLat(ev.lngLat); update(ev.lngLat); });
+  box._picker = { map: m.map, mk };
 }
 function bindLocate(form) {
   showPin(form);
   form.dispatchEvent(new Event('gather:pin'));
+  form.elements.lat.addEventListener('change', () => showPin(form));
+  form.elements.lng.addEventListener('change', () => showPin(form));
   const hint = $('#lhint');
   $('#locate').onclick = () => {
     if (!navigator.geolocation) { hint.textContent = 'Location is not available. Enter the coordinates.'; return; }
@@ -472,22 +483,62 @@ async function renderOrders() {
   $$('[data-rvw]').forEach((b) => b.onclick = () => { const o = orders.find((x) => x.orderId === b.dataset.rvw); if (!o) return; openModal(reviewFormHtml(o, state.reviews?.[o.orderId])); bindReview(modalBody, o.orderId, () => { modal.close(); renderOrders(); }); });
   reveal(main);
 }
-let mapsPromise;
-async function mapsReady() {
-  if (!state.config.mapsKey) return false; if (window.google?.maps) return true;
-  mapsPromise ||= new Promise((resolve) => { const s = document.createElement('script'); s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(state.config.mapsKey)}&loading=async&callback=gatherMapReady`; s.async = true; window.gatherMapReady = () => resolve(true); s.onerror = () => resolve(false); document.head.append(s); setTimeout(() => resolve(false), 10000); });
-  return mapsPromise;
+let mlPromise;
+async function maplibre() {
+  if (window.maplibregl) return window.maplibregl;
+  mlPromise ||= new Promise((resolve) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/assets/vendor/maplibre-gl.css'; document.head.append(css);
+    const sc = document.createElement('script'); sc.src = '/assets/vendor/maplibre-gl.js';
+    sc.onload = () => resolve(window.maplibregl); sc.onerror = () => resolve(null);
+    document.head.append(sc); setTimeout(() => resolve(window.maplibregl || null), 12000);
+  });
+  return mlPromise;
 }
-window.gm_authFailure = () => $$('.map').forEach((c) => { c.innerHTML = `<div class="pinc">${icon('pin', 40)}</div>`; });
-async function mountMap(el, dropoff, driver) {
-  el.hidden = true;
-  if (!(await mapsReady()) || !el.isConnected) return null;
+const OSM_STYLE = { version: 8, sources: { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, attribution: 'Map data © OpenStreetMap contributors' } }, layers: [{ id: 'osm', type: 'raster', source: 'osm' }] };
+const mlMarker = (ml, opts) => { const k = new ml.Marker(opts); k.getElement().setAttribute('role', 'img'); return k; };
+async function osmMap(el, center, zoom = 14) {
+  const ml = await maplibre();
+  if (!ml || !el.isConnected) return null;
+  const map = new ml.Map({ container: el, style: OSM_STYLE, center: [center.lng, center.lat], zoom, attributionControl: { compact: true } });
+  map.addControl(new ml.NavigationControl({ showCompass: false }), 'top-right');
+  return { ml, map };
+}
+function staticMapFallback(el, point) {
+  if (!el) return;
+  el.hidden = false; el.innerHTML = '';
+  const img = new Image(); img.className = 'smap'; img.alt = 'Map around the delivery address';
+  img.onerror = () => { el.innerHTML = `<div class="pinc">${icon('pin', 40)}</div>`; };
+  img.src = `/api/geo/map?lat=${point.lat}&lng=${point.lng}&zoom=15&w=800&h=480`;
+  const pm = document.createElement('i'); pm.className = 'pinm'; pm.innerHTML = icon('pin', 34);
+  el.append(img, pm);
+}
+/* Tracking map: the driver starts at the restaurant, the road path is the real
+   route between restaurant and dropoff, and the ETA comes from live traffic. */
+async function mountTrackMap(el, o) {
+  const rest = state.restaurants.find((r) => r._id === o.restaurantId);
+  const from = rest && Number.isFinite(rest.lat) && Number.isFinite(rest.lng) ? { lat: rest.lat, lng: rest.lng } : null;
+  el.hidden = true; el.innerHTML = '';
+  const m = await osmMap(el, from || o.address, 14);
+  if (!m) { staticMapFallback(el, o.address); return null; }
   el.hidden = false;
-  el.innerHTML = '';
-  const map = new google.maps.Map(el, { center: { lat: dropoff.lat, lng: dropoff.lng }, zoom: 14, disableDefaultUI: true, zoomControl: true });
-  new google.maps.Marker({ map, position: dropoff, title: 'Delivery' });
-  const marker = Number.isFinite(driver?.lat) ? new google.maps.Marker({ map, position: { lat: driver.lat, lng: driver.lng }, label: 'D' }) : null;
-  return { map, marker };
+  const { ml, map } = m;
+  mlMarker(ml, { color: '#1f6b46' }).setLngLat([o.address.lng, o.address.lat]).addTo(map);
+  if (from) mlMarker(ml, { color: '#10231a' }).setLngLat([from.lng, from.lat]).addTo(map);
+  const dpos = Number.isFinite(o.driver?.lat) ? { lat: o.driver.lat, lng: o.driver.lng } : from;
+  const dmk = dpos ? mlMarker(ml, { color: '#e5412d' }).setLngLat([dpos.lng, dpos.lat]).addTo(map) : null;
+  if (from) {
+    try {
+      const rt = await api(`/geo/route?fromLat=${from.lat}&fromLng=${from.lng}&toLat=${o.address.lat}&toLng=${o.address.lng}`);
+      const draw = () => {
+        if (!map.getSource('route')) map.addSource('route', { type: 'geojson', data: rt.line });
+        if (!map.getLayer('route')) map.addLayer({ id: 'route', type: 'line', source: 'route', paint: { 'line-color': '#1f6b46', 'line-width': 4, 'line-opacity': 0.85, 'line-dasharray': rt.source === 'tomtom' ? [1, 0] : [2, 2] } });
+        const b = new ml.LngLatBounds([from.lng, from.lat], [o.address.lng, o.address.lat]);
+        map.fitBounds(b, { padding: 60, maxZoom: 15 });
+      };
+      map.loaded() ? draw() : map.on('load', draw);
+    } catch { /* the markers still show where it is */ }
+  }
+  return { map, dmk };
 }
 async function renderOrder(id) {
   main.innerHTML = '<div class="skel" style="margin-top:20px"></div>';
@@ -499,25 +550,17 @@ async function renderOrder(id) {
       last = `${o.stage}:${o.ahead}`;
       const bad = o.status === 'CANCELLED';
       main.innerHTML = `<h1 class="page-title"><small>${h(o.restaurantName || 'Gather Kitchen')}</small>${h(o.stage === 'CONFIRMED' ? 'Order placed' : stageLabel[o.stage] || 'Order')}</h1>${o.ahead > 0 && !bad ? `<p class="qline big">${icon('receipt', 20)}<span>${o.ahead} ${o.ahead === 1 ? 'order is' : 'orders are'} ahead of yours.</span></p>` : ''}${o.group ? `<p class="qline">${icon('users', 18)}<span>Group order for ${o.group.shares.length} ${o.group.shares.length === 1 ? 'person' : 'people'}.</span></p>` : ''}<p class="qline" id="teta"></p><div class="two"><div>${receiptHtml({ lines: o.items.map((i) => ({ ...i })), total: o.totalMinor, stage: bad ? 'CONFIRMED' : o.stage, flat: true, head: `ORDER ${id.slice(0, 8).toUpperCase()}` })}<div class="panel" style="margin-top:18px"><div class="row"><span>${icon('pin', 16)}Delivering to</span><span style="text-align:right;max-width:60%">${h(o.address.line)}</span></div><div class="row"><span>${icon('bike', 16)}Partner</span><span>${h(o.driver?.name || '')}</span></div><div class="row"><span>${icon(o.payment?.method === 'cod' ? 'cash' : 'card', 16)}Payment</span><span>${h(o.payment?.status === 'REFUNDED' ? 'Refunded' : o.payment?.status === 'VOIDED' ? 'Not charged' : o.payment?.label || '')}</span></div>${o.stage === 'CONFIRMED' ? `<button class="btn sec sm" id="cancel" style="margin-top:12px">${icon('x', 18)}Cancel order</button>` : ''}</div>${o.stage === 'DELIVERED' ? '<div class="panel" id="rvpanel" style="margin-top:18px"></div>' : ''}</div><div id="tmap" class="map"></div></div>`;
-      mm = await mountMap($('#tmap'), o.address, o.driver);
-      const tm = $('#tmap');
-      if (!mm && tm) {
-        tm.hidden = false; tm.innerHTML = '';
-        const img = new Image(); img.className = 'smap'; img.alt = 'Map around the delivery address';
-        img.onerror = () => { if ($('#tmap')) tm.innerHTML = `<div class="pinc">${icon('pin', 40)}</div>`; };
-        img.src = `/api/geo/map?lat=${o.address.lat}&lng=${o.address.lng}&zoom=15&w=800&h=480`;
-        const pm = document.createElement('i'); pm.className = 'pinm'; pm.innerHTML = icon('pin', 34);
-        tm.append(img, pm);
-      }
+      mm = await mountTrackMap($('#tmap'), o);
       const fillReview = () => { const p = $('#rvpanel'); if (!p) return; p.innerHTML = reviewFormHtml(o, state.reviews?.[o.orderId]); bindReview(p, o.orderId, fillReview); };
       if ($('#rvpanel')) { await loadMyReviews(); fillReview(); }
       const te = $('#teta');
       if (te) {
         if (bad || o.stage === 'DELIVERED') te.innerHTML = '';
+        else if (o.stage === 'OUT_FOR_DELIVERY' && Number.isFinite(o.driver?.lat)) api(`/geo/route?fromLat=${o.driver.lat}&fromLng=${o.driver.lng}&toLat=${o.address.lat}&toLng=${o.address.lng}`).then((e) => { const el = $('#teta'); if (el) el.innerHTML = `${icon('bike', 18)}<span>${h(o.driver.name || 'Your partner')} is about ${e.driveMin} min away${e.source === 'tomtom' ? ' · live traffic' : ''}.</span>`; }).catch(() => {});
         else api(`/eta?restaurantId=${encodeURIComponent(o.restaurantId)}&lat=${o.address.lat}&lng=${o.address.lng}`).then((e) => { const el = $('#teta'); if (el) el.innerHTML = `${icon('clock', 18)}<span>Arriving in about ${e.totalMin} min · ${km(e.distanceM)}${e.source === 'tomtom' ? ' · live traffic' : ''}.</span>`; }).catch(() => {});
       }
       const cb = $('#cancel'); if (cb) cb.onclick = async () => { if (!confirm('Cancel this order?')) return; cb.disabled = true; try { await api(`/orders/${id}/cancel`, { method: 'POST', body: { reason: 'Changed my mind' } }); toast('Order cancelled'); last = null; await refresh(); } catch (err) { toast(err.message); cb.disabled = false; } };
-    } else if (mm?.map && Number.isFinite(o.driver?.lat)) { mm.marker ? mm.marker.setPosition({ lat: o.driver.lat, lng: o.driver.lng }) : (mm.marker = new google.maps.Marker({ map: mm.map, position: { lat: o.driver.lat, lng: o.driver.lng }, label: 'D' })); }
+    } else if (mm?.dmk && Number.isFinite(o.driver?.lat)) { mm.dmk.setLngLat([o.driver.lng, o.driver.lat]); }
   };
   await refresh();
   state.poller = setInterval(() => { if (!document.hidden) refresh().catch(() => toast('Could not refresh. Retrying.')); }, 5000);
@@ -634,7 +677,7 @@ function drawListing(pane, rest, draw) {
 /* ---------- settings ---------- */
 async function renderSettings() {
   if (!state.user) { location.hash = 'account?next=settings'; return; }
-  main.innerHTML = `<h1 class="page-title"><small>${h(state.user.email)}</small>Settings</h1><div class="two even"><form class="panel" id="pf"><h3 class="sub">${icon('bike', 20)}Delivery preferences</h3>${prefsForm(state.user.prefs || {})}<p class="err" id="prerr" role="alert"></p><button class="btn" type="submit">${icon('check', 18)}Save preferences</button></form><div class="panel"><h3 class="sub">${icon('heart', 20)}Favorites</h3><div id="favlist"></div></div></div>`;
+  main.innerHTML = `<h1 class="page-title"><small>${h(state.user.email)}</small>Settings</h1><div class="two even"><form class="panel" id="pf"><h3 class="sub">${icon('bike', 20)}Delivery preferences</h3>${prefsForm(state.user.prefs || {})}<p class="err" id="prerr" role="alert"></p><button class="btn" type="submit">${icon('check', 18)}Save preferences</button></form><div class="panel"><h3 class="sub">${icon('heart', 20)}Favorites</h3><div id="favlist"></div></div></div><details class="more credits"><summary>${icon('pin', 18)}Map and data credits</summary><p class="hint">Map data © <a class="lnk" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Maps are rendered with MapLibre GL JS (BSD-3-Clause, vendored in assets/vendor). Routing, traffic and arrival estimates by TomTom. Restaurant photos supplied by the project owner. Craving photos from Wikimedia Commons, see assets/crave/CREDITS.json.</p></details>`;
   const f = $('#pf'); bindPrefs(f);
   f.onsubmit = async (ev) => { ev.preventDefault(); try { await savePrefs(f); toast('Preferences saved'); } catch (err) { $('#prerr').textContent = err.message; } };
   const list = () => {

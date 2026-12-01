@@ -81,7 +81,7 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
     return { ...checkout, status:order.status, stage:order.status==='CONFIRMED' ? (fulfillment?.stage || 'CONFIRMED') : order.status, failureReason:order.failure_reason, driver, events:fulfillment?.events || [], payment:await paymentView(checkout,order) };
   }
   app.addHook('onRequest',async (req,reply)=>{
-    reply.header('Content-Security-Policy', "default-src 'self'; script-src 'self' https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com; connect-src 'self' https://*.googleapis.com https://*.gstatic.com https://*.google.com; frame-src https://www.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
+    reply.header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://*.openstreetmap.org; connect-src 'self' https://*.openstreetmap.org; worker-src 'self' blob:; child-src blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
     reply.header('X-Content-Type-Options' ,'nosniff').header('Referrer-Policy','strict-origin-when-cross-origin').header('X-Frame-Options','DENY');
     if (req.url.startsWith('/api/')) {
       reply.header('Cache-Control','no-store');

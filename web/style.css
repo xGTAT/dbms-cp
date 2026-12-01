@@ -353,3 +353,8 @@ h3.sub{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.
 .acts2{display:flex;flex-direction:column;gap:8px;align-items:stretch;justify-content:center}
 .map img.smap{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .map .pinm{position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);color:#d93025;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35));line-height:0;z-index:2}
+.mapc{width:100%;height:100%;border-radius:18px;overflow:hidden}
+.mapc .maplibregl-canvas{outline:none}
+.credits{margin-top:26px;background:#fff;border-radius:18px;padding:4px 18px;box-shadow:2px 8px 20px rgba(16,35,26,.06)}
+.credits summary{display:flex;align-items:center;gap:8px;padding:14px 0;font-weight:700;cursor:pointer}
+.credits p{padding:0 0 14px}

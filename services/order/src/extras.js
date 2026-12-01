@@ -128,6 +128,23 @@ export function registerExtras(app, { store, current, upstream, fail, finitePoin
     } catch { return reply.status(502).send({ message: 'Map is not available right now.' }); }
   });
 
+  // Road path between two points for the tracking map. TomTom when a key is set,
+  // a straight line otherwise (the page labels which it got).
+  app.get('/api/geo/route', async (req) => {
+    const from = { lat: Number(req.query.fromLat), lng: Number(req.query.fromLng) }, to = { lat: Number(req.query.toLat), lng: Number(req.query.toLng) };
+    if (!finitePoint(from) || !finitePoint(to)) throw fail(400, 'Valid locations are required.');
+    const straight = { line: { type: 'LineString', coordinates: [[from.lng, from.lat], [to.lng, to.lat]] }, driveMin: guess(from, to).driveMin, source: 'estimate' };
+    if (!key) return straight;
+    return memo(`rt:${r5(from.lat)},${r5(from.lng)}:${r5(to.lat)},${r5(to.lng)}`, 300000, async () => {
+      try {
+        const data = await (await tomtom(`/routing/1/calculateRoute/${from.lat},${from.lng}:${to.lat},${to.lng}/json`, { traffic: 'true', travelMode: 'motorcycle', routeType: 'fastest' })).json();
+        const r0 = data.routes[0];
+        const pts = r0.legs.flatMap((l) => l.points.map((p) => [p.longitude, p.latitude]));
+        return { line: { type: 'LineString', coordinates: pts }, driveMin: Math.max(1, Math.round(r0.summary.travelTimeInSeconds / 60)), source: 'tomtom' };
+      } catch { return straight; }
+    });
+  });
+
   // ---- favourites and delivery preferences ----
   const own = async (req) => current(req);
   app.put('/api/me/favorites/:id', async (req) => {
