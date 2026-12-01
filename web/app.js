@@ -385,13 +385,20 @@ async function showPin(form) {
   box.hidden = false;
   if (box._picker) { box._picker.mk.setLngLat([point().lng, point().lat]); box._picker.map.jumpTo({ center: [point().lng, point().lat] }); return; }
   const holder = $('#mapc', box) || box;
-  const m = await osmMap(holder, point(), 15);
+  const m = await osmMap(holder, point(), 15, () => staticMapFallback(box, point()));
   if (!m || !document.contains(box)) { if (!box._picker) staticMapFallback(box, point()); return; }
-  const mk = mlMarker(m.ml, { draggable: true, color: '#d93025' }).setLngLat([point().lng, point().lat]).addTo(m.map);
+  const { map } = m;
+  const pinGeo = (pt) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [pt.lng, pt.lat] } });
+  const set = (pt) => { const src = map.getSource('gt-pick'); if (src) src.setData(pinGeo(pt)); };
   const update = (ll) => { lat.value = ll.lat.toFixed(6); lng.value = ll.lng.toFixed(6); saveHere({ lat: ll.lat, lng: ll.lng }); form.dispatchEvent(new Event('gather:pin')); };
-  mk.on('dragend', () => update(mk.getLngLat()));
-  m.map.on('click', (ev) => { mk.setLngLat(ev.lngLat); update(ev.lngLat); });
-  box._picker = { map: m.map, mk };
+  const ready = () => {
+    if (map.getSource('gt-pick')) return;
+    map.addSource('gt-pick', { type: 'geojson', data: pinGeo(point()) });
+    map.addLayer({ id: 'gt-pick-l', type: 'circle', source: 'gt-pick', paint: { 'circle-radius': 9, 'circle-color': '#d93025', 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 3 } });
+  };
+  map.loaded() ? ready() : map.on('load', ready);
+  map.on('click', (ev) => { set({ lat: ev.lngLat.lat, lng: ev.lngLat.lng }); update(ev.lngLat); });
+  box._picker = { map, set };
 }
 function bindLocate(form) {
   showPin(form);
@@ -494,13 +501,20 @@ async function maplibre() {
   });
   return mlPromise;
 }
-const OSM_STYLE = { version: 8, sources: { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, attribution: 'Map data © OpenStreetMap contributors' } }, layers: [{ id: 'osm', type: 'raster', source: 'osm' }] };
-const mlMarker = (ml, opts) => { const k = new ml.Marker(opts); k.getElement().setAttribute('role', 'img'); return k; };
-async function osmMap(el, center, zoom = 14) {
+/* Maps are drawn the same way as Waypoint and CoLive: MapLibre GL with OpenFreeMap's
+   "liberty" vector style (OpenStreetMap data, OpenMapTiles schema, no API key),
+   ring-dot pins and route lines as GeoJSON layers, and a small credit line in the
+   corner instead of the built-in attribution control. */
+const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+const MAP_INK = '#211B17';
+const mapCredit = () => { const c = document.createElement('div'); c.className = 'mapcredit'; c.innerHTML = '<a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> &middot; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> &middot; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>'; return c; };
+async function osmMap(el, center, zoom = 14, onFail = null) {
   const ml = await maplibre();
   if (!ml || !el.isConnected) return null;
-  const map = new ml.Map({ container: el, style: OSM_STYLE, center: [center.lng, center.lat], zoom, attributionControl: { compact: true } });
+  const map = new ml.Map({ container: el, style: MAP_STYLE_URL, center: [center.lng, center.lat], zoom, attributionControl: false });
   map.addControl(new ml.NavigationControl({ showCompass: false }), 'top-right');
+  el.append(mapCredit());
+  if (onFail) setTimeout(() => { if (!map.loaded() && el.isConnected) { map.remove(); onFail(); } }, 10000);
   return { ml, map };
 }
 function staticMapFallback(el, point) {
@@ -512,33 +526,44 @@ function staticMapFallback(el, point) {
   const pm = document.createElement('i'); pm.className = 'pinm'; pm.innerHTML = icon('pin', 34);
   el.append(img, pm);
 }
-/* Tracking map: the driver starts at the restaurant, the road path is the real
-   route between restaurant and dropoff, and the ETA comes from live traffic. */
+/* Tracking map, drawn like Waypoint's Today map: the driver starts at the restaurant,
+   the road path is the real route between restaurant and dropoff (a dashed line when
+   only a straight estimate is available), pins are ring dots, and the ETA comes from
+   live traffic. */
 async function mountTrackMap(el, o) {
   const rest = state.restaurants.find((r) => r._id === o.restaurantId);
   const from = rest && Number.isFinite(rest.lat) && Number.isFinite(rest.lng) ? { lat: rest.lat, lng: rest.lng } : null;
   el.hidden = true; el.innerHTML = '';
-  const m = await osmMap(el, from || o.address, 14);
+  const m = await osmMap(el, from || o.address, 14, () => staticMapFallback(el, o.address));
   if (!m) { staticMapFallback(el, o.address); return null; }
   el.hidden = false;
   const { ml, map } = m;
-  mlMarker(ml, { color: '#1f6b46' }).setLngLat([o.address.lng, o.address.lat]).addTo(map);
-  if (from) mlMarker(ml, { color: '#10231a' }).setLngLat([from.lng, from.lat]).addTo(map);
   const dpos = Number.isFinite(o.driver?.lat) ? { lat: o.driver.lat, lng: o.driver.lng } : from;
-  const dmk = dpos ? mlMarker(ml, { color: '#e5412d' }).setLngLat([dpos.lng, dpos.lat]).addTo(map) : null;
+  const pt = (pnt, k) => ({ type: 'Feature', properties: { k }, geometry: { type: 'Point', coordinates: [pnt.lng, pnt.lat] } });
+  const draw = () => {
+    if (!map.getSource('gt-pins')) {
+      const pins = [pt(o.address, 'drop')]; if (from) pins.push(pt(from, 'rest'));
+      map.addSource('gt-pins', { type: 'geojson', data: { type: 'FeatureCollection', features: pins } });
+      map.addLayer({ id: 'gt-pins-l', type: 'circle', source: 'gt-pins', paint: { 'circle-radius': 8, 'circle-color': '#FFFFFF', 'circle-stroke-color': MAP_INK, 'circle-stroke-width': 4 } });
+    }
+    if (dpos && !map.getSource('gt-driver')) {
+      map.addSource('gt-driver', { type: 'geojson', data: pt(dpos, 'driver') });
+      map.addLayer({ id: 'gt-driver-l', type: 'circle', source: 'gt-driver', paint: { 'circle-radius': 9, 'circle-color': '#e5412d', 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 3 } });
+    }
+  };
+  map.loaded() ? draw() : map.on('load', draw);
   if (from) {
     try {
       const rt = await api(`/geo/route?fromLat=${from.lat}&fromLng=${from.lng}&toLat=${o.address.lat}&toLng=${o.address.lng}`);
-      const draw = () => {
-        if (!map.getSource('route')) map.addSource('route', { type: 'geojson', data: rt.line });
-        if (!map.getLayer('route')) map.addLayer({ id: 'route', type: 'line', source: 'route', paint: { 'line-color': '#1f6b46', 'line-width': 4, 'line-opacity': 0.85, 'line-dasharray': rt.source === 'tomtom' ? [1, 0] : [2, 2] } });
-        const b = new ml.LngLatBounds([from.lng, from.lat], [o.address.lng, o.address.lat]);
-        map.fitBounds(b, { padding: 60, maxZoom: 15 });
+      const drawRoute = () => {
+        if (!map.getSource('gt-route')) map.addSource('gt-route', { type: 'geojson', data: rt.line });
+        if (!map.getLayer('gt-route-l')) map.addLayer({ id: 'gt-route-l', type: 'line', source: 'gt-route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: rt.source === 'tomtom' ? { 'line-color': MAP_INK, 'line-width': 5 } : { 'line-color': '#C94A1B', 'line-width': 4, 'line-dasharray': [2, 2] } }, map.getLayer('gt-pins-l') ? 'gt-pins-l' : undefined);
+        map.fitBounds(new ml.LngLatBounds([from.lng, from.lat], [o.address.lng, o.address.lat]), { padding: 80, maxZoom: 15 });
       };
-      map.loaded() ? draw() : map.on('load', draw);
-    } catch { /* the markers still show where it is */ }
+      map.loaded() ? drawRoute() : map.on('load', drawRoute);
+    } catch { /* the pins still show where it is */ }
   }
-  return { map, dmk };
+  return { map, moveDriver: (lat2, lng2) => { const src = map.getSource('gt-driver'); if (src) src.setData(pt({ lat: lat2, lng: lng2 }, 'driver')); } };
 }
 async function renderOrder(id) {
   main.innerHTML = '<div class="skel" style="margin-top:20px"></div>';
@@ -560,7 +585,7 @@ async function renderOrder(id) {
         else api(`/eta?restaurantId=${encodeURIComponent(o.restaurantId)}&lat=${o.address.lat}&lng=${o.address.lng}`).then((e) => { const el = $('#teta'); if (el) el.innerHTML = `${icon('clock', 18)}<span>Arriving in about ${e.totalMin} min · ${km(e.distanceM)}${e.source === 'tomtom' ? ' · live traffic' : ''}.</span>`; }).catch(() => {});
       }
       const cb = $('#cancel'); if (cb) cb.onclick = async () => { if (!confirm('Cancel this order?')) return; cb.disabled = true; try { await api(`/orders/${id}/cancel`, { method: 'POST', body: { reason: 'Changed my mind' } }); toast('Order cancelled'); last = null; await refresh(); } catch (err) { toast(err.message); cb.disabled = false; } };
-    } else if (mm?.dmk && Number.isFinite(o.driver?.lat)) { mm.dmk.setLngLat([o.driver.lng, o.driver.lat]); }
+    } else if (mm?.moveDriver && Number.isFinite(o.driver?.lat)) { mm.moveDriver(o.driver.lat, o.driver.lng); }
   };
   await refresh();
   state.poller = setInterval(() => { if (!document.hidden) refresh().catch(() => toast('Could not refresh. Retrying.')); }, 5000);
@@ -677,7 +702,7 @@ function drawListing(pane, rest, draw) {
 /* ---------- settings ---------- */
 async function renderSettings() {
   if (!state.user) { location.hash = 'account?next=settings'; return; }
-  main.innerHTML = `<h1 class="page-title"><small>${h(state.user.email)}</small>Settings</h1><div class="two even"><form class="panel" id="pf"><h3 class="sub">${icon('bike', 20)}Delivery preferences</h3>${prefsForm(state.user.prefs || {})}<p class="err" id="prerr" role="alert"></p><button class="btn" type="submit">${icon('check', 18)}Save preferences</button></form><div class="panel"><h3 class="sub">${icon('heart', 20)}Favorites</h3><div id="favlist"></div></div></div><details class="more credits"><summary>${icon('pin', 18)}Map and data credits</summary><p class="hint">Map data © <a class="lnk" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Maps are rendered with MapLibre GL JS (BSD-3-Clause, vendored in assets/vendor). Routing, traffic and arrival estimates by TomTom. Restaurant photos supplied by the project owner. Craving photos from Wikimedia Commons, see assets/crave/CREDITS.json.</p></details>`;
+  main.innerHTML = `<h1 class="page-title"><small>${h(state.user.email)}</small>Settings</h1><div class="two even"><form class="panel" id="pf"><h3 class="sub">${icon('bike', 20)}Delivery preferences</h3>${prefsForm(state.user.prefs || {})}<p class="err" id="prerr" role="alert"></p><button class="btn" type="submit">${icon('check', 18)}Save preferences</button></form><div class="panel"><h3 class="sub">${icon('heart', 20)}Favorites</h3><div id="favlist"></div></div></div><details class="more credits"><summary>${icon('pin', 18)}Map and data credits</summary><p class="hint">Map data © OpenStreetMap contributors, available under the Open Database License (ODbL). Tile schema and cartography © OpenMapTiles (CC BY 4.0). Tiles provided by OpenFreeMap. Rendering by MapLibre GL JS (vendored in assets/vendor). Routing, traffic and arrival estimates by TomTom. Restaurant photos supplied by the project owner. Craving photos from Wikimedia Commons, see assets/crave/CREDITS.json.</p><p class="hint clinks"><a class="lnk" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap data and copyright</a> &middot; <a class="lnk" href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License (ODbL)</a> &middot; <a class="lnk" href="https://github.com/openmaptiles/openmaptiles/blob/master/LICENSE.md" target="_blank" rel="noopener">OpenMapTiles attribution and license</a> &middot; <a class="lnk" href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap tile provider</a> &middot; <a class="lnk" href="https://github.com/maplibre/maplibre-gl-js/blob/main/LICENSE.txt" target="_blank" rel="noopener">MapLibre GL JS license</a></p></details>`;
   const f = $('#pf'); bindPrefs(f);
   f.onsubmit = async (ev) => { ev.preventDefault(); try { await savePrefs(f); toast('Preferences saved'); } catch (err) { $('#prerr').textContent = err.message; } };
   const list = () => {

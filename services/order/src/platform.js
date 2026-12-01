@@ -81,7 +81,7 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
     return { ...checkout, status:order.status, stage:order.status==='CONFIRMED' ? (fulfillment?.stage || 'CONFIRMED') : order.status, failureReason:order.failure_reason, driver, events:fulfillment?.events || [], payment:await paymentView(checkout,order) };
   }
   app.addHook('onRequest',async (req,reply)=>{
-    reply.header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://*.openstreetmap.org; connect-src 'self' https://*.openstreetmap.org; worker-src 'self' blob:; child-src blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
+    reply.header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; child-src blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
     reply.header('X-Content-Type-Options' ,'nosniff').header('Referrer-Policy','strict-origin-when-cross-origin').header('X-Frame-Options','DENY');
     if (req.url.startsWith('/api/')) {
       reply.header('Cache-Control','no-store');
