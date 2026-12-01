@@ -11,7 +11,7 @@ const state = {
 state.cart = Array.isArray(state.cart) ? state.cart.filter((l) => l && typeof l.itemId === 'string' && typeof l.restaurantId === 'string' && Number.isInteger(l.qty) && l.qty > 0 && l.qty <= 20 && Number.isFinite(l.unitMinor) && Array.isArray(l.modifiers)) : [];
 
 const CATS = [['grid', 'All', ''], ['cup', 'Cafe', 'cafe'], ['spice', 'Misal', 'misal'], ['home', 'Thali', 'thali'], ['cup', 'Desserts', 'dessert'], ['bread', 'Bakery', 'bakery'], ['grill', 'Grills', 'grill']]
-const CRAVE = [['Misal pav', 'Misal', '/assets/places/bhadait-misal.jpg'], ['Parsi and Irani cafes', 'Cafe', '/assets/places/dorabjee.jpg'], ['Thali and veg', 'Thali', '/assets/places/badshah.jpg'], ['Mastani and sweets', 'Desserts', '/assets/places/sujata.jpg'], ['Grills', 'Grills', '/assets/places/barbecue-nation.jpg'], ['Bakery', 'Bakery', '/assets/places/german-bakery.jpg']];
+const CRAVE = [['Misal pav', 'Misal', '/assets/crave/misal.jpg'], ['Parsi and Irani cafes', 'Cafe', '/assets/crave/cafe.jpg'], ['Thali and veg', 'Thali', '/assets/crave/thali.jpg'], ['Mastani and sweets', 'Desserts', '/assets/crave/mastani.jpg'], ['Grills', 'Grills', '/assets/crave/grills.jpg'], ['Bakery', 'Bakery', '/assets/crave/bakery.jpg']];
 const catCount = (cat) => { const c = CATS.find((x) => x[1] === cat); return state.restaurants.filter((r) => c && (c[2] ? (r.cuisine || []).join(' ').toLowerCase().includes(c[2]) : true)).length; };;
 const cuisineIcon = (r) => { const c = (r.cuisine || []).join(' ').toLowerCase(); return c.includes('pizza') ? 'pizza' : c.includes('burger') ? 'burger' : c.includes('cafe') ? 'cup' : c.includes('bak') ? 'bread' : c.includes('grill') ? 'grill' : c.includes('misal') ? 'spice' : c.includes('south') ? 'bowl' : r.veg ? 'leaf' : 'store'; };
 const typeLabel = { pizza: 'Pizza', drink: 'Drinks', side: 'Sides', dessert: 'Desserts', parcel_service: 'Parcels' };
@@ -114,30 +114,34 @@ async function renderHome() {
   await loadQueues();
   const cr = cartRest();
   main.innerHTML = `<div class="hero-glow"></div><section class="hero"><div class="hero-copy"><h1 class="big sm">Hungry? <em>Start here.</em></h1><div class="crave-h">What are you craving?</div><div class="crave" role="group" aria-label="Cravings">${CRAVE.map(([l, c, img]) => `<button class="cv" data-sg="${c}"><span class="cvi" style="background-image:url('${h(img)}')"></span><b>${l}</b><small>${catCount(c)} ${catCount(c) === 1 ? 'place' : 'places'}</small></button>`).join('')}</div></div><div class="rcslot" id="rcslot">${receiptHtml({ lines: state.cart, total: cartTotal(), stage: 'CONFIRMED', head: cr ? cr.name.toUpperCase() : 'YOUR ORDER' })}</div></section>
-  <div class="filters" id="filters"><div class="chips" role="group" aria-label="Categories">${CATS.map(([ic, l]) => `<button class="chip ${state.filter.cat === l ? 'on' : ''}" data-cat="${l}" aria-pressed="${state.filter.cat === l}">${icon(ic, 18)}${l}</button>`).join('')}</div>
+  <div class="filters" id="filters"><div class="dd" id="dd"><button class="chip ddb ${state.filter.cat === 'All' ? '' : 'on'}" id="ddb" aria-haspopup="listbox" aria-expanded="false" aria-controls="ddm">${icon('grid', 18)}<span id="ddl">${state.filter.cat === 'All' ? 'All categories' : state.filter.cat}</span><i class="car"></i></button><div class="ddm" id="ddm" role="listbox" aria-label="Categories" hidden>${CATS.map(([ic, l]) => `<button role="option" class="opt3 ${state.filter.cat === l ? 'on' : ''}" data-cat="${l}" aria-selected="${state.filter.cat === l}">${icon(ic, 18)}${l}<small>${catCount(l)}</small></button>`).join('')}</div></div>
   <button class="tog ${state.filter.veg ? 'on' : ''}" id="t-veg" aria-pressed="${state.filter.veg}">${vegMark(true)}Veg only<span class="sw"></span></button>
   <button class="tog ${state.filter.open ? 'on' : ''}" id="t-open" aria-pressed="${state.filter.open}">${icon('bag', 18)}Open for orders<span class="sw"></span></button>
   <label class="search">${icon('search', 18)}<input id="q" type="search" aria-label="Search" autocomplete="off" style="border:0;outline:0;background:none;font:inherit;width:100%" value="${h(state.filter.q)}"></label></div>
   <div id="again"></div><div id="places"></div><div id="fast"></div><div id="none"></div>
-  <section class="flow"><div class="steps">${[['bag', 'Pick'], ['pan', 'Cook'], ['bike', 'Ride']].map(([ic, l], i) => `<div data-i="${i}" class="${i === 0 ? 'on' : ''}"><span class="num">${icon(ic, 22)}</span><h3>${l}</h3></div>`).join('')}</div><div class="pin" id="flowpin"></div></section>`;
-  $('#flowpin').innerHTML = receiptHtml({ lines: state.cart, total: cartTotal(), stage: 'CONFIRMED', flat: true, head: 'YOUR ORDER' });
+<div id="more"></div>`;
+  moreHtml();
   $$('[data-sg]').forEach((b) => b.onclick = () => { $(`[data-cat="${b.dataset.sg}"]`)?.click(); $('#filters')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-  $$('[data-cat]').forEach((b) => b.onclick = () => { state.filter.cat = b.dataset.cat; $$('[data-cat]').forEach((x) => { const on = x.dataset.cat === state.filter.cat; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); renderResults(); });
+  const ddm = $('#ddm'), ddb = $('#ddb'), setDd = (open) => { ddm.hidden = !open; ddb.setAttribute('aria-expanded', open); };
+  ddb.onclick = (ev) => { ev.stopPropagation(); setDd(ddm.hidden); };
+  ddm.onclick = (ev) => ev.stopPropagation();
+  const closeDd = (ev) => { if (!document.body.contains(ddb)) return document.removeEventListener('click', closeDd); setDd(false); };
+  document.addEventListener('click', closeDd);
+  ddb.onkeydown = (ev) => { if (ev.key === 'Escape') setDd(false); };
+  ddm.onkeydown = (ev) => { if (ev.key === 'Escape') { setDd(false); ddb.focus(); } };
+  $$('[data-cat]').forEach((b) => b.onclick = () => { state.filter.cat = b.dataset.cat; $$('[data-cat]').forEach((x) => { const on = x.dataset.cat === state.filter.cat; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); }); $('#ddl').textContent = state.filter.cat === 'All' ? 'All categories' : state.filter.cat; ddb.classList.toggle('on', state.filter.cat !== 'All'); setDd(false); renderResults(); });
   $('#t-veg').onclick = (ev) => { state.filter.veg = !state.filter.veg; ev.currentTarget.classList.toggle('on', state.filter.veg); renderResults(); };
   $('#t-open').onclick = (ev) => { state.filter.open = !state.filter.open; ev.currentTarget.classList.toggle('on', state.filter.open); renderResults(); };
   $('#q').oninput = (ev) => { state.filter.q = ev.target.value; renderResults(); };
   renderResults();
-  // Receipt rail follows the section the visitor is reading.
-  const rails = ['CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY'];
-  if ('IntersectionObserver' in window) {
-    const io = new IntersectionObserver((entries) => entries.forEach((en) => {
-      if (!en.isIntersecting) return;
-      $$('.flow .steps>div').forEach((d) => d.classList.toggle('on', d === en.target));
-      const rc = $('#flowpin .rail'); if (rc) rc.outerHTML = railHtml(rails[Number(en.target.dataset.i)]);
-    }), { rootMargin: '-45% 0px -45% 0px' });
-    $$('.flow .steps>div').forEach((d) => io.observe(d));
-  }
   if (state.user) { loadAgain(); liveReceipt(); }
+}
+function moreHtml() {
+  const rs = state.restaurants, top = rs.filter((r) => r.rating && r.ratingCount >= 100).sort((x, y) => y.rating - x.rating || y.ratingCount - x.ratingCount).slice(0, 8);
+  const areas = Object.entries(rs.reduce((m, r) => (m[r.area] = (m[r.area] || 0) + 1, m), {})).filter(([k]) => k).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).slice(0, 8);
+  $('#more').innerHTML = `<section class="more"><div class="sech">${icon('star', 26)}Top rated in Pune</div><div class="tr" role="list">${top.map((r) => `<a role="listitem" href="#r/${h(r._id)}" class="trc"><div class="trp">${tileFor(r)}${ratingChip(r)}</div><b>${h(r.name)}</b><small>${h((r.cuisine || [])[0] || 'Kitchen')} · ${h(r.area)}</small></a>`).join('')}</div>
+  <div class="sech" style="margin-top:48px">${icon('pin', 26)}Explore by area</div><div class="areas">${areas.map(([n, c]) => `<button class="ar" data-area="${h(n)}"><span>${icon('pin', 20)}</span><b>${h(n)}</b><small>${c} ${c === 1 ? 'place' : 'places'}</small></button>`).join('')}</div></section>`;
+  $$('[data-area]').forEach((b) => b.onclick = () => { state.filter.q = b.dataset.area; $('#q').value = state.filter.q; renderResults(); $('#filters')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 }
 async function loadAgain() {
   try {
