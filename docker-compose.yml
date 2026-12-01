@@ -105,6 +105,7 @@ services:
       LOG_DIR: /logs
       OPERATOR_TOKEN: ${OPERATOR_TOKEN:-local-operator-change-before-launch}
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      TOMTOM_API_KEY: ${TOMTOM_API_KEY:-}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:3000}
       PGHOST: postgres
       PGPASSWORD: postgres_dev_pw

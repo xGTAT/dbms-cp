@@ -2,9 +2,10 @@ import { randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual, createHas
 import { promisify } from 'node:util';
 import { priceLine } from '../../menu/src/pricing.js';
 import { createKitchenQueue, registerGroups } from './groups.js';
+import { registerExtras } from './extras.js';
 const scrypt = promisify(scryptCb);
 const digest = s => createHash('sha256').update(s).digest('hex');
-const publicUser = u => ({ id: u.id, name: u.name, email: u.email, address: u.address || null, role: u.role || 'customer', restaurantId: u.restaurantId || null });
+const publicUser = u => ({ id: u.id, name: u.name, email: u.email, address: u.address || null, role: u.role || 'customer', restaurantId: u.restaurantId || null, favorites: u.favorites || [], prefs: u.prefs || { delivery: [], note: '' } });
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const finitePoint = p => p && Number.isFinite(p.lat) && Math.abs(p.lat) <= 90 && Number.isFinite(p.lng) && Math.abs(p.lng) <= 180;
 const transitions = { CONFIRMED: 'PREPARING', PREPARING: 'READY', READY: 'OUT_FOR_DELIVERY', OUT_FOR_DELIVERY: 'DELIVERED' };
@@ -14,6 +15,7 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
   const restaurantId = env.RESTAURANT_ID || 'rest_42';
   const pickup = { lat: Number(env.PICKUP_LAT || 18.4636), lng: Number(env.PICKUP_LNG || 73.8681) };
   const buckets = new Map();
+  let extras = null;
   const internalHeaders = { 'Content-Type': 'application/json', 'x-service-token': env.SERVICE_TOKEN || '' };
   const cookieOptions = `Path=/; HttpOnly; SameSite=Strict; Max-Age=604800${production ? '; Secure' : ''}`;
   if (production && (!env.SERVICE_TOKEN || env.SERVICE_TOKEN.length < 32 || !env.OPERATOR_TOKEN || env.OPERATOR_TOKEN.length < 32 || !env.PUBLIC_ORIGIN?.startsWith('https://'))) throw new Error('Production requires HTTPS PUBLIC_ORIGIN and distinct strong SERVICE_TOKEN / OPERATOR_TOKEN');
@@ -85,7 +87,12 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
       reply.header('Cache-Control','no-store');
       if (!['GET','HEAD'].includes(req.method)) {
         const origin=req.headers.origin;
-        if (origin && origin !== (env.PUBLIC_ORIGIN || `${req.protocol}://${req.headers.host}`)) throw fail(403,'Cross-site request refused.');
+        if (origin) {
+          const want=env.PUBLIC_ORIGIN || `${req.protocol}://${req.headers.host}`;
+          const loop=(u)=>{ try { const x=new URL(u); return ['localhost','127.0.0.1','[::1]'].includes(x.hostname) ? x.port : null; } catch { return null; } };
+          const sameMachine=loop(origin)!==null && loop(origin)===loop(`${req.protocol}://${req.headers.host}`);
+          if (origin !== want && !sameMachine) throw fail(403,'Cross-site request refused.');
+        }
         if (!req.headers['content-type']?.startsWith('application/json')) throw fail(415,'JSON required.');
       }
       const key=`${req.ip}:${req.url.startsWith('/api/auth')?'auth':'api'}`;
@@ -207,7 +214,8 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
     if (Math.hypot(address.lat-from.lat, (address.lng-from.lng)*Math.cos(from.lat*Math.PI/180))*111000 > Number(env.DELIVERY_RADIUS_M || 10000)) throw fail(400,'This address is outside the delivery area.');
     let totalMinor=0;
     const lines=items.map(line=>{const item=menu.find(i=>i._id===line.itemId);let priced;try{priced=priceLine(item,line);}catch(err){throw fail(err.status || 400,err.message);}totalMinor+=priced.unitMinor*line.qty;return{...line,name:item.name,unitMinor:priced.unitMinor};});
-    const orderId=randomUUID(),checkout={orderId,restaurantId:rid,restaurantName:rest.name,customerId:user.id,customerName:user.name,items:lines,address:{line:address.line.trim(),phone:address.phone,note:String(address.note||'').slice(0,200),lat:address.lat,lng:address.lng},totalMinor,payment,createdAt:new Date().toISOString(),...extra};
+    let eta=null;try{eta=await extras.etaFor(rest,from,address);}catch{/* the order is still valid without an estimate */}
+    const orderId=randomUUID(),checkout={orderId,restaurantId:rid,restaurantName:rest.name,customerId:user.id,customerName:user.name,items:lines,address:{line:address.line.trim(),phone:address.phone,note:String(address.note||'').slice(0,200),lat:address.lat,lng:address.lng},totalMinor,payment,createdAt:new Date().toISOString(),prefs:user.prefs||{delivery:[],note:''},eta,...extra};
     const order={orderId,customerId:user.id,restaurantId:rid,items,cardToken:payment==='cod'?'cod':'tok_mock_ok',pickup:from,dropoff:address};
     if(repo.createCheckout) {
       if(!await repo.createCheckout({keyId,fingerprint,checkout,order}))throw fail(409,'Checkout already in progress. Retry with the same key.');
@@ -225,6 +233,7 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
   });
   const kitchen=createKitchenQueue({store,repo,upstream});
   registerGroups(app,{store,current,upstream,placeOrder,present,fail,finitePoint,kitchen,restaurantId,pickup,env});
+  extras=registerExtras(app,{store,current,upstream,fail,finitePoint,env,kitchen,present,log});
   app.get('/api/orders',async req=>{const u=await current(req);const cs=(store.customerOrders?await store.customerOrders(u.id):(await store.list('checkout')).filter(c=>c.customerId===u.id)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,100);return{orders:await Promise.all(cs.map(present))};});
   app.get('/api/orders/:id',async req=>{const c=await owned(req,req.params.id),o=await present(c);return{...o,ahead:['CONFIRMED','PREPARING'].includes(o.stage)?await kitchen.aheadOf(c):0};});
   app.post('/api/orders/:id/cancel',async req=>{

@@ -263,14 +263,35 @@ function renderCart() {
   const refresh = () => { renderCart(); };
   bindSteppers(main, refresh);
 }
-const geoBlock = (a = {}, label = 'Use my location') => `<button type="button" class="btn sec sm" id="locate" style="margin-bottom:8px">${icon('pin', 18)}${label}</button><p class="hint" id="lhint" style="margin-bottom:8px">${Number.isFinite(Number(a.lat)) && a.lat !== '' && a.lat != null ? 'Location set.' : ''}</p><details class="more"><summary>Enter coordinates instead</summary><div class="cols"><label class="fld"><span>Latitude</span><input name="lat" type="number" step="any" min="-90" max="90" value="${h(a.lat ?? '')}"></label><label class="fld"><span>Longitude</span><input name="lng" type="number" step="any" min="-180" max="180" value="${h(a.lng ?? '')}"></label></div></details>`;
+const geoBlock = (a = {}, label = 'Use my location') => `<button type="button" class="btn sec sm" id="locate" style="margin-bottom:8px">${icon('pin', 18)}${label}</button><div class="mapv" id="mapv" hidden><img id="mapimg" alt="Your pinned location on the map"><i class="pinm">${icon('pin', 34)}</i></div><p class="hint" id="lhint" style="margin-bottom:8px">${Number.isFinite(Number(a.lat)) && a.lat !== '' && a.lat != null ? 'Location set.' : ''}</p><details class="more"><summary>Enter coordinates instead</summary><div class="cols"><label class="fld"><span>Latitude</span><input name="lat" type="number" step="any" min="-90" max="90" value="${h(a.lat ?? '')}"></label><label class="fld"><span>Longitude</span><input name="lng" type="number" step="any" min="-180" max="180" value="${h(a.lng ?? '')}"></label></div></details>`;
+const HERE_KEY = 'gather.here';
+const here = () => { try { const p = JSON.parse(localStorage.getItem(HERE_KEY) || 'null'); return p && Number.isFinite(p.lat) && Number.isFinite(p.lng) ? p : null; } catch { return null; } };
+const saveHere = (p) => { try { localStorage.setItem(HERE_KEY, JSON.stringify(p)); } catch { /* storage off */ } };
 const hasPin = (form) => form.elements.lat.value !== '' && form.elements.lng.value !== '' && Number.isFinite(Number(form.elements.lat.value)) && Number.isFinite(Number(form.elements.lng.value));
 const addressFields = (a = {}) => `<label class="fld"><span>${icon('pin', 18)}Address</span><textarea name="line" required minlength="8" maxlength="300" autocomplete="street-address">${h(a.line || '')}</textarea></label><label class="fld"><span>${icon('phone', 18)}Phone</span><input name="phone" type="tel" inputmode="tel" required pattern="[0-9+ \\x2d]{8,20}" autocomplete="tel" value="${h(a.phone || '')}"></label>${geoBlock(a)}<label class="fld"><span>${icon('edit', 18)}Note <small class="opt">Optional</small></span><input name="note" maxlength="200" value="${h(a.note || '')}"></label>`;
+function showPin(form) {
+  const box = $('#mapv', form) || $('#mapv'); if (!box || !hasPin(form)) return;
+  const { lat, lng } = form.elements;
+  $('#mapimg').src = `/api/geo/map?lat=${Number(lat.value)}&lng=${Number(lng.value)}&zoom=16`; box.hidden = false;
+}
 function bindLocate(form) {
+  showPin(form);
+  const hint = $('#lhint');
   $('#locate').onclick = () => {
-    if (!navigator.geolocation) { $('#lhint').textContent = 'Location is not available. Enter the coordinates.'; return; }
-    $('#lhint').textContent = 'Finding you…';
-    navigator.geolocation.getCurrentPosition((p) => { form.elements.lat.value = p.coords.latitude.toFixed(6); form.elements.lng.value = p.coords.longitude.toFixed(6); $('#lhint').textContent = 'Pin set.'; }, () => { $('#lhint').textContent = 'Could not get your location. Enter the coordinates.'; }, { enableHighAccuracy: true, timeout: 10000 });
+    if (!navigator.geolocation) { hint.textContent = 'Location is not available. Enter the coordinates.'; return; }
+    hint.textContent = 'Finding you…';
+    navigator.geolocation.getCurrentPosition(async (p) => {
+      form.elements.lat.value = p.coords.latitude.toFixed(6); form.elements.lng.value = p.coords.longitude.toFixed(6);
+      saveHere({ lat: p.coords.latitude, lng: p.coords.longitude });
+      showPin(form); hint.textContent = 'Pin set.';
+      try {
+        const g = await api(`/geo/reverse?lat=${p.coords.latitude}&lng=${p.coords.longitude}`);
+        const field = form.elements.line || form.elements.address;
+        if (field && g.line && !field.value.trim()) field.value = g.line;
+        if (form.elements.area && g.area && !form.elements.area.value.trim()) form.elements.area.value = g.area;
+        if (g.line) hint.textContent = 'Pin set. Address filled in.';
+      } catch { /* address stays as typed */ }
+    }, () => { hint.textContent = 'Could not get your location. Enter the coordinates.'; }, { enableHighAccuracy: true, timeout: 10000 });
   };
 }
 const readAddress = (form) => { const f = new FormData(form); return { line: f.get('line'), phone: f.get('phone'), note: f.get('note'), lat: Number(f.get('lat')), lng: Number(f.get('lng')) }; };
@@ -378,8 +399,12 @@ function bindUploads(root) {
     };
   });
 }
-const restaurantFields = (r = {}) => `<h3 class="sub">${icon('store', 20)}Basics</h3><label class="fld"><span>Restaurant name</span><input name="name" required minlength="2" maxlength="80" value="${h(r.name || '')}"></label><label class="fld"><span>Cuisine <small class="opt">Optional</small></span><input name="cuisine" maxlength="90" value="${h((r.cuisine || []).join(', '))}"></label><div class="cols"><label class="fld"><span>Area</span><input name="area" required minlength="2" maxlength="60" value="${h(r.area || '')}"></label><label class="fld"><span>Prep minutes</span><input name="prepMinutes" type="number" min="5" max="120" required value="${h(r.prepMinutes || 25)}"></label></div><label class="fld"><span>About <small class="opt">Optional</small></span><textarea name="description" maxlength="280">${h(r.description || '')}</textarea></label><label class="chk"><input type="checkbox" name="veg" ${r.veg ? 'checked' : ''}><span>Pure veg</span></label><h3 class="sub">${icon('pin', 20)}Contact and location</h3><label class="fld"><span>Address</span><textarea name="address" required minlength="8" maxlength="300">${h(r.address || '')}</textarea></label><label class="fld"><span>Phone</span><input name="phone" type="tel" inputmode="tel" required pattern="[0-9+ \\x2d]{8,20}" value="${h(r.phone || '')}"></label>${geoBlock(r, 'Pin my location')}<h3 class="sub">${icon('image', 20)}Photos</h3>${uploader('image', 'Cover photo', 'image', r.image)}<div style="height:12px"></div>${uploader('logo', 'Logo', 'store', r.logo, true)}`;
-const readRestaurant = (form) => { const f = new FormData(form); return { name: f.get('name'), cuisine: String(f.get('cuisine') || '').split(',').map((s) => s.trim()).filter(Boolean), area: f.get('area'), prepMinutes: Number(f.get('prepMinutes') || 25), address: f.get('address'), phone: f.get('phone'), description: f.get('description'), lat: Number(f.get('lat')), lng: Number(f.get('lng')), veg: !!form.elements.veg?.checked, image: f.get('image') || undefined, logo: f.get('logo') || undefined }; };
+const CUISINES = ['North Indian', 'South Indian', 'Maharashtrian', 'Chinese', 'Pizza', 'Burgers', 'Biryani', 'Cafe', 'Bakery', 'Desserts', 'Street food', 'Barbecue', 'Fast food', 'Beverages'];
+const cuisineField = (cur = []) => { const one = cur.length === 1 && CUISINES.includes(cur[0]); const custom = cur.length > 0 && !one; return `<label class="fld"><span>${icon('grill', 18)}Cuisine</span><select name="cuisineSel" id="cuisineSel"><option value="">Choose a cuisine</option>${CUISINES.map((c) => `<option ${one && cur[0] === c ? 'selected' : ''}>${c}</option>`).join('')}<option value="__custom" ${custom ? 'selected' : ''}>Custom</option></select></label><label class="fld" id="cuisineBox" ${custom ? '' : 'hidden'}><span>Your cuisine</span><input name="cuisineCustom" maxlength="90" placeholder="For example Goan, Jain" value="${custom ? h(cur.join(', ')) : ''}"></label>`; };
+const bindCuisine = (form) => { const sel = form.elements.cuisineSel, box = $('#cuisineBox', form); if (!sel) return; sel.onchange = () => { box.hidden = sel.value !== '__custom'; if (!box.hidden) form.elements.cuisineCustom.focus(); }; };
+const readCuisine = (form) => form.elements.cuisineSel?.value === '__custom' ? String(form.elements.cuisineCustom.value || '').split(',').map((x) => x.trim()).filter(Boolean) : (form.elements.cuisineSel?.value ? [form.elements.cuisineSel.value] : []);
+const restaurantFields = (r = {}) => `<h3 class="sub">${icon('store', 20)}Basics</h3><label class="fld"><span>Restaurant name</span><input name="name" required minlength="2" maxlength="80" value="${h(r.name || '')}"></label>${cuisineField(r.cuisine || [])}<div class="cols"><label class="fld"><span>Area</span><input name="area" required minlength="2" maxlength="60" value="${h(r.area || '')}"></label><label class="fld"><span>Prep minutes</span><input name="prepMinutes" type="number" min="5" max="120" required value="${h(r.prepMinutes || 25)}"></label></div><label class="fld"><span>About <small class="opt">Optional</small></span><textarea name="description" maxlength="280">${h(r.description || '')}</textarea></label><label class="chk"><input type="checkbox" name="veg" ${r.veg ? 'checked' : ''}><span>Pure veg</span></label><h3 class="sub">${icon('pin', 20)}Contact and location</h3><label class="fld"><span>Address</span><textarea name="address" required minlength="8" maxlength="300">${h(r.address || '')}</textarea></label><label class="fld"><span>Phone</span><input name="phone" type="tel" inputmode="tel" required pattern="[0-9+ \\x2d]{8,20}" value="${h(r.phone || '')}"></label>${geoBlock(r, 'Pin my location')}<h3 class="sub">${icon('image', 20)}Photos</h3>${uploader('image', 'Cover photo', 'image', r.image)}<div style="height:12px"></div>${uploader('logo', 'Logo', 'store', r.logo, true)}`;
+const readRestaurant = (form) => { const f = new FormData(form); return { name: f.get('name'), cuisine: readCuisine(form), area: f.get('area'), prepMinutes: Number(f.get('prepMinutes') || 25), address: f.get('address'), phone: f.get('phone'), description: f.get('description'), lat: Number(f.get('lat')), lng: Number(f.get('lng')), veg: !!form.elements.veg?.checked, image: f.get('image') || undefined, logo: f.get('logo') || undefined }; };
 function renderBusiness() {
   if (state.user?.role === 'business') { location.hash = 'business/dashboard'; return; }
   const steps = ['You', 'Your place', 'Find you'];
@@ -387,11 +412,11 @@ function renderBusiness() {
   main.innerHTML = `<h1 class="page-title">Open your kitchen</h1><div class="wiz panel"><ol class="wsteps" id="ws">${steps.map((t, n) => `<li data-n="${n}"><b>${n + 1}</b><span>${t}</span></li>`).join('')}</ol><div class="wbar"><i id="wbar"></i></div>
   <form id="bf" novalidate>
   <section data-step="0">${fld('user', 'Your name', '<input name="owner" required minlength="2" maxlength="80" autocomplete="name">')}${fld('', 'Email', '<input name="email" type="email" required autocomplete="email" spellcheck="false">')}${fld('lock', 'Password', '<input name="password" type="password" required minlength="10" maxlength="128" autocomplete="new-password">')}</section>
-  <section data-step="1" hidden>${fld('store', 'Restaurant name', '<input name="name" required minlength="2" maxlength="80">')}${fld('grill', 'Cuisine', '<input name="cuisine" maxlength="90">')}${fld('pin', 'Area', '<input name="area" required minlength="2" maxlength="60">')}<label class="chk"><input type="checkbox" name="veg"><span>Pure veg</span></label></section>
+  <section data-step="1" hidden>${fld('store', 'Restaurant name', '<input name="name" required minlength="2" maxlength="80">')}${cuisineField([])}${fld('pin', 'Area', '<input name="area" required minlength="2" maxlength="60">')}<label class="chk"><input type="checkbox" name="veg"><span>Pure veg</span></label></section>
   <section data-step="2" hidden>${fld('home', 'Address', '<textarea name="address" required minlength="8" maxlength="300"></textarea>')}${fld('phone', 'Phone', '<input name="phone" type="tel" inputmode="tel" required pattern="[0-9+ \\x2d]{8,20}">')}${geoBlock({}, 'Pin my location')}</section>
   <p class="err" id="berr" role="alert"></p>
   <div class="wnav"><button type="button" class="btn sec" id="wback" hidden>${icon('back', 18)}Back</button><button class="btn" type="submit" id="wnext">Next${icon('arrow', 18)}</button></div></form></div>`;
-  const f = $('#bf'); bindLocate(f);
+  const f = $('#bf'); bindLocate(f); bindCuisine(f);
   let step = 0;
   const show = () => {
     $$('section[data-step]', f).forEach((el) => { el.hidden = Number(el.dataset.step) !== step; });
@@ -460,7 +485,7 @@ function drawMenu(pane, rest, items, draw) {
 }
 function drawListing(pane, rest, draw) {
   pane.innerHTML = `<form class="panel" id="lf">${restaurantFields(rest)}<p class="err" id="lerr" role="alert"></p><button class="btn" type="submit">${icon('check', 18)}Save</button></form>`;
-  const f = $('#lf'); bindLocate(f); bindUploads(f);
+  const f = $('#lf'); bindLocate(f); bindUploads(f); bindCuisine(f);
   f.onsubmit = async (ev) => { ev.preventDefault(); const b = f.querySelector('[type=submit]'); b.disabled = true; try { await api('/business/restaurant', { method: 'PUT', body: readRestaurant(f) }); toast('Saved'); draw(); } catch (err) { $('#lerr').textContent = err.message; b.disabled = false; } };
 }
 
@@ -509,7 +534,7 @@ async function renderGroup(code) {
     on('#gleave', async () => { if (!confirm('Leave this group order?')) return; try { await api(`/groups/${code}/leave`, { method: 'POST', body: {} }); location.hash = 'orders'; } catch (err) { toast(err.message); } });
     on('#glock', () => {
       openModal(`<h2>Where should it go?</h2><form id="lf">${addressFields(state.user.address || {})}<p class="err" id="lerr" role="alert"></p><button class="btn" type="submit">Lock order ${icon('lock', 18)}</button></form>`);
-      const f = $('#lf'); bindLocate(f);
+      const f = $('#lf'); bindLocate(f); bindCuisine(f);
       f.onsubmit = async (ev) => { ev.preventDefault(); try { if (!hasPin(f)) throw new Error('Tap "Use my location" so we can find you.'); g = await api(`/groups/${code}/lock`, { method: 'POST', body: { address: readAddress(f) } }); modal.close(); paint(true); } catch (err) { $('#lerr').textContent = err.message; } };
     });
   };
