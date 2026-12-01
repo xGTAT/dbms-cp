@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 // Maps, delivery estimates, favourites, delivery preferences and reviews.
 // The TomTom key stays on the server: the browser only calls these routes.
 export const DELIVERY_PREFS = ['leave_door', 'no_bell', 'leave_guard', 'call_arrival', 'no_call', 'hand_over', 'no_cutlery'];
@@ -171,6 +172,42 @@ export function registerExtras(app, { store, current, upstream, fail, finitePoin
     user.prefs = { delivery: [...new Set(delivery)], note: String(b.note || '').slice(0, 200) };
     await store.put('user', user.email, user);
     return { prefs: user.prefs };
+  });
+
+  // ---- saved addresses ----
+  const ADDRESS_LABELS = ['Home', 'Work', 'Other'];
+  const cleanAddr = (a) => ({ id: a.id, label: a.label, line: a.line, phone: a.phone, lat: a.lat, lng: a.lng, note: a.note || '' });
+  const readAddrBody = (b) => {
+    if (typeof b?.line !== 'string' || b.line.trim().length < 8 || b.line.length > 300) throw fail(400, 'Enter a complete address.');
+    if (!/^\+?[\d ()-]{8,20}$/.test(b.phone || '')) throw fail(400, 'Enter a valid phone number.');
+    if (!b || !Number.isFinite(b.lat) || Math.abs(b.lat) > 90 || !Number.isFinite(b.lng) || Math.abs(b.lng) > 180) throw fail(400, 'Set the map pin for this address.');
+    const label = ADDRESS_LABELS.includes(b.label) ? b.label : 'Other';
+    return { label, line: b.line.trim(), phone: b.phone, lat: b.lat, lng: b.lng, note: String(b.note || '').slice(0, 200) };
+  };
+  app.post('/api/me/addresses', async (req) => {
+    const user = await own(req), a = readAddrBody(req.body || {});
+    user.addresses = user.addresses || [];
+    if (user.addresses.length >= 10) throw fail(400, 'You can save up to 10 addresses.');
+    const addr = { id: randomUUID(), ...a };
+    user.addresses.push(addr);
+    if (!user.address) user.address = { line: addr.line, phone: addr.phone, lat: addr.lat, lng: addr.lng, note: addr.note };
+    await store.put('user', user.email, user);
+    return { address: cleanAddr(addr), addresses: user.addresses.map(cleanAddr) };
+  });
+  app.put('/api/me/addresses/:id', async (req) => {
+    const user = await own(req), a = readAddrBody(req.body || {});
+    const list = user.addresses || [], i = list.findIndex((x) => x.id === req.params.id);
+    if (i < 0) throw fail(404, 'Address not found.');
+    list[i] = { ...list[i], ...a };
+    user.addresses = list;
+    await store.put('user', user.email, user);
+    return { address: cleanAddr(list[i]), addresses: list.map(cleanAddr) };
+  });
+  app.delete('/api/me/addresses/:id', async (req) => {
+    const user = await own(req);
+    user.addresses = (user.addresses || []).filter((x) => x.id !== req.params.id);
+    await store.put('user', user.email, user);
+    return { addresses: user.addresses.map(cleanAddr) };
   });
 
   // ---- reviews ----

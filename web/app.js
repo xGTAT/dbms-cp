@@ -29,6 +29,27 @@ const prefsForm = (p = {}) => { const d = new Set(p.delivery || []); return `<fi
 const readPrefs = (form) => ({ delivery: $$('input[name=pref]:checked', form).map((i) => i.value), note: String(form.elements.prefnote?.value || '').slice(0, 200) });
 function bindPrefs(form) { $$('input[name=pref]', form).forEach((i) => i.addEventListener('change', () => { if (!i.checked) return; const other = i.value === 'call_arrival' ? 'no_call' : i.value === 'no_call' ? 'call_arrival' : null; const o = other && $(`input[name=pref][value="${other}"]`, form); if (o) o.checked = false; })); }
 async function savePrefs(form) { const d = await api('/me/prefs', { method: 'PUT', body: readPrefs(form) }); state.user = { ...state.user, prefs: d.prefs }; }
+const PREF_ICONS = { leave_door: 'door', no_bell: 'bellx', leave_guard: 'users', hand_over: 'user', call_arrival: 'phone', no_call: 'phonex', no_cutlery: 'cutlery' };
+const prefsCards = (p = {}) => {
+  const d = new Set(p.delivery || []), pages = [];
+  for (let i = 0; i < PREF_ORDER.length; i += 3) pages.push(PREF_ORDER.slice(i, i + 3));
+  return `<fieldset class="og"><legend>${icon('bike', 18)}Delivery preferences</legend><div class="pfwrap"><button type="button" class="pfar hid" id="pfprev" aria-label="Previous options">${icon('back', 16)}</button><div class="pfview"><div class="pfcs" id="pfcs">${pages.map((pg) => `<div class="pfpage">${pg.map((k) => `<label class="pfc ${d.has(k) ? 'on' : ''}"><input type="checkbox" name="pref" value="${k}" ${d.has(k) ? 'checked' : ''} hidden><span class="pfi">${icon(PREF_ICONS[k] || 'check', 22)}</span><span class="pfl">${h(PREF_LABELS[k])}</span><i class="ck">${icon('check', 14)}</i></label>`).join('')}</div>`).join('')}</div></div><button type="button" class="pfar ${pages.length > 1 ? '' : 'hid'}" id="pfnext" aria-label="More delivery options">${icon('arrow', 16)}</button></div></fieldset>`;
+};
+function bindPrefCards(form) {
+  const strip = $('#pfcs', form); if (!strip) return;
+  const pages = Math.ceil(PREF_ORDER.length / 3); let page = 0;
+  const show = () => { strip.style.transform = `translateX(-${page * 100}%)`; $('#pfprev', form)?.classList.toggle('hid', page === 0); $('#pfnext', form)?.classList.toggle('hid', page >= pages - 1); };
+  $('#pfprev', form).onclick = () => { page = Math.max(0, page - 1); show(); };
+  $('#pfnext', form).onclick = () => { page = Math.min(pages - 1, page + 1); show(); };
+  $$('input[name=pref]', form).forEach((i) => i.addEventListener('change', () => {
+    i.closest('.pfc').classList.toggle('on', i.checked);
+    if (!i.checked) return;
+    const other = i.value === 'call_arrival' ? 'no_call' : i.value === 'no_call' ? 'call_arrival' : null;
+    const o = other && $(`input[name=pref][value="${other}"]`, form);
+    if (o) { o.checked = false; o.closest('.pfc').classList.remove('on'); }
+  }));
+  show();
+}
 const favs = () => new Set(state.user?.favorites || []);
 const heartBtn = (id, inline = false) => { const has = favs().has(id); return state.user ? `<button type="button" class="favb ${inline ? 'in ' : ''}${has ? 'on' : ''}" data-fav="${h(id)}" aria-pressed="${has}" aria-label="${has ? 'Remove from favorites' : 'Save to favorites'}">${icon('heart', 20)}</button>` : `<a class="favb ${inline ? 'in' : ''}" href="#account" aria-label="Sign in to save favorites">${icon('heart', 20)}</a>`; };
 function bindFavs(root, after) {
@@ -123,21 +144,47 @@ modal.addEventListener('click', (ev) => { if (ev.target === modal) { const r = m
 
 /* ---------- shell ---------- */
 function drawChip(page) {
-  const p = here(), chip = $('#locchip'), acc = $('#accbtn'); if (!chip || !acc) return;
-  chip.innerHTML = `${icon('pin', 18)}<span>${h(p?.area || p?.city || 'Set location')}</span>`;
-  chip.title = p ? 'Update my location' : 'Use my current location';
+  const a = selAddr(), p = curLoc(), chip = $('#locchip'), acc = $('#accbtn'); if (!chip || !acc) return;
+  chip.innerHTML = `${icon(a ? addrLabelIcon(a.label) : 'pin', 18)}<span>${h(a ? a.label : (p?.area || p?.city || 'Set location'))}</span>`;
+  chip.title = 'Choose where your food goes';
   acc.innerHTML = state.user ? `<b>${h((state.user.name || state.user.email || '?').trim().charAt(0).toUpperCase())}</b>` : icon('user', 22);
   acc.setAttribute('aria-label', state.user ? 'Account and settings' : 'Sign in');
   acc.classList.toggle('on', page === 'account' || page === 'settings');
-  chip.onclick = () => {
-    if (!navigator.geolocation) { toast('Location is not available on this device.', 'bad'); return; }
-    chip.classList.add('busy');
-    navigator.geolocation.getCurrentPosition(async (g) => {
-      const q = { lat: g.coords.latitude, lng: g.coords.longitude };
-      try { const r = await api(`/geo/reverse?lat=${q.lat}&lng=${q.lng}`); q.area = r.area; q.city = r.city; q.line = r.line; } catch { /* keep the pin only */ }
-      saveHere(q); chip.classList.remove('busy'); drawChip(page); dispatchEvent(new Event('gather:here'));
-    }, () => { chip.classList.remove('busy'); toast('Could not get your location. Allow location access and try again.', 'bad'); }, { enableHighAccuracy: false, timeout: 10000 });
-  };
+  chip.onclick = () => toggleLocMenu();
+}
+function useCurrentLocation() {
+  const chip = $('#locchip');
+  if (!navigator.geolocation) { toast('Location is not available on this device.', 'bad'); return; }
+  chip.classList.add('busy');
+  navigator.geolocation.getCurrentPosition(async (g) => {
+    const q = { lat: g.coords.latitude, lng: g.coords.longitude };
+    try { const r = await api(`/geo/reverse?lat=${q.lat}&lng=${q.lng}`); q.area = r.area; q.city = r.city; q.line = r.line; } catch { /* keep the pin only */ }
+    saveSelAddr(null); saveHere(q); chip.classList.remove('busy'); drawChip(); dispatchEvent(new Event('gather:here'));
+  }, () => { chip.classList.remove('busy'); toast('Could not get your location. Allow location access and try again.', 'bad'); }, { enableHighAccuracy: false, timeout: 10000 });
+}
+function toggleLocMenu() {
+  let menu = $('#locmenu');
+  if (menu?.classList.contains('open')) { menu.classList.remove('open'); return; }
+  if (!menu) {
+    menu = document.createElement('div'); menu.id = 'locmenu'; document.body.appendChild(menu);
+    document.addEventListener('click', (ev) => { if (menu.classList.contains('open') && !menu.contains(ev.target) && !ev.target.closest('#locchip')) menu.classList.remove('open'); });
+    addEventListener('keydown', (ev) => { if (ev.key === 'Escape') menu.classList.remove('open'); });
+  }
+  const sel = selAddr(), addrs = state.user?.addresses || [];
+  menu.innerHTML = `<div class="lm-head">${icon('pin', 16)}Deliver to</div>`
+    + (addrs.length ? addrs.map((a) => `<button type="button" class="lm-item ${sel?.id === a.id ? 'on' : ''}" data-addr="${h(a.id)}">${icon(addrLabelIcon(a.label), 20)}<span><b>${h(a.label)}</b><small>${h(a.line)}</small></span>${sel?.id === a.id ? `<i class="ck">${icon('check', 18)}</i>` : ''}</button>`).join('') : (state.user ? `<p class="lm-none">No saved addresses yet.</p>` : ''))
+    + `<button type="button" class="lm-item ${!sel ? 'on' : ''}" data-cur="1">${icon('navi', 20)}<span><b>Use my current location</b><small>GPS pin</small></span>${!sel ? `<i class="ck">${icon('check', 18)}</i>` : ''}</button>`
+    + (state.user ? `<a class="lm-item" href="#account">${icon('plus', 20)}<span><b>Add a new address</b><small>Saved to your account</small></span></a>` : `<a class="lm-item" href="#account">${icon('user', 20)}<span><b>Sign in</b><small>To save your addresses</small></span></a>`);
+  const r = $('#locchip').getBoundingClientRect();
+  menu.style.top = `${r.bottom + 8}px`;
+  menu.style.right = `${Math.max(12, innerWidth - r.right - 10)}px`;
+  menu.classList.add('open');
+  $$('#locmenu [data-addr]').forEach((b) => b.onclick = () => {
+    const a = (state.user?.addresses || []).find((x) => x.id === b.dataset.addr); if (!a) return;
+    menu.classList.remove('open'); pickAddr(a); toast(`Delivering to ${a.label}`);
+  });
+  menu.querySelector('[data-cur]').onclick = () => { menu.classList.remove('open'); useCurrentLocation(); };
+  $$('#locmenu a.lm-item').forEach((x) => x.addEventListener('click', () => menu.classList.remove('open')));
 }
 function shell(page) {
   const tabs = [['#home', 'home', 'pin', 'Places'], ['#orders', 'orders', 'receipt', 'Orders']];
@@ -158,8 +205,8 @@ function railHtml(stage) {
   const idx = STAGES.findIndex((s) => s[0] === stage);
   return `<div class="rail">${STAGES.map(([s, ic], i) => `${i ? `<s class="${i <= idx ? 'd' : ''}"></s>` : ''}<div class="st"><b class="${i < idx ? 'd' : i === idx ? 'c' : ''}">${icon(i < idx ? 'check' : ic, 16)}</b><em>${stageLabel[s]}</em></div>`).join('')}</div>`;
 }
-function receiptHtml({ lines, total, stage, flat = false, head }) {
-  return `<div class="rc ${flat ? 'flat' : ''}"><div class="h"><span>${icon('receipt', 16)} ${h(head || 'RECEIPT')}</span></div>${lines.length ? lines.map((l) => `<div class="r"><span>${l.veg === undefined ? '' : vegMark(l.veg)}${l.qty} × ${h(l.name)}</span><b>${money(l.qty * l.unitMinor)}</b></div>`).join('') : `<div class="r" style="justify-content:center;color:var(--mut);padding:26px 0">${icon('bag', 26)}</div>`}<div class="tot"><span>Total</span><span>${money(total)}</span></div>${railHtml(stage)}</div>`;
+function receiptHtml({ lines, total, stage, flat = false, head, rail = true, extra = '' }) {
+  return `<div class="rc ${flat ? 'flat' : ''}"><div class="h"><span>${icon('receipt', 16)} ${h(head || 'RECEIPT')}</span></div>${lines.length ? lines.map((l) => `<div class="r"><span>${l.veg === undefined ? '' : vegMark(l.veg)}${l.qty} × ${h(l.name)}</span><b>${money(l.qty * l.unitMinor)}</b></div>`).join('') : `<div class="r" style="justify-content:center;color:var(--mut);padding:26px 0">${icon('bag', 26)}</div>`}<div class="tot"><span>Total</span><span>${money(total)}</span></div>${extra}${rail ? railHtml(stage) : ''}</div>`;
 }
 
 /* ---------- kitchen queue ---------- */
@@ -191,7 +238,7 @@ const etaChip = (r, fallback) => { const e = etaOf(r); return e ? `<span title="
 const mapsLink = (r) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.lat != null && r.lng != null && !r.address ? `${r.lat},${r.lng}` : `${r.name}, ${r.address ? r.address : r.area + ", Pune"}`)}`;
 const mapsBtn = (r, label = 'View in Maps') => `<a class="btn sec sm mapsb" href="${mapsLink(r)}" target="_blank" rel="noopener">${icon('navi', 18)}${label}</a>`;
 async function loadEtas() {
-  const p = here(); if (!p) return;
+  const p = curLoc(); if (!p) return;
   try { state.etas = (await api(`/eta/batch?lat=${p.lat}&lng=${p.lng}`)).etas || {}; } catch { /* cards keep the kitchen time */ }
 }
 addEventListener('gather:here', async () => { await loadEtas(); if ($('#places')) renderResults(); const id = state.rest?.rest?._id; if (id && location.hash.startsWith('#r/')) renderRestaurant(id); });
@@ -410,6 +457,12 @@ const geoBlock = (a = {}, label = 'Use my location') => `<button type="button" c
 const HERE_KEY = 'gather.here';
 const here = () => { try { const p = JSON.parse(localStorage.getItem(HERE_KEY) || 'null'); return p && Number.isFinite(p.lat) && Number.isFinite(p.lng) ? p : null; } catch { return null; } };
 const saveHere = (p) => { try { localStorage.setItem(HERE_KEY, JSON.stringify(p)); } catch { /* storage off */ } };
+const ADDR_KEY = 'gather.addr';
+const selAddr = () => { try { const a = JSON.parse(localStorage.getItem(ADDR_KEY) || 'null'); return a && Number.isFinite(a.lat) && Number.isFinite(a.lng) ? a : null; } catch { return null; } };
+const saveSelAddr = (a) => { try { if (a) localStorage.setItem(ADDR_KEY, JSON.stringify(a)); else localStorage.removeItem(ADDR_KEY); } catch { /* storage off */ } };
+const curLoc = () => { const a = selAddr(); return a ? { lat: a.lat, lng: a.lng, area: a.label, line: a.line } : here(); };
+const addrLabelIcon = (l) => l === 'Home' ? 'home' : l === 'Work' ? 'bag' : 'pin';
+const pickAddr = (a) => { saveSelAddr(a); if (a) saveHere({ lat: a.lat, lng: a.lng, area: a.label, line: a.line }); drawChip(); dispatchEvent(new Event('gather:here')); };
 const hasPin = (form) => form.elements.lat.value !== '' && form.elements.lng.value !== '' && Number.isFinite(Number(form.elements.lat.value)) && Number.isFinite(Number(form.elements.lng.value));
 const addressFields = (a = {}) => `<label class="fld"><span>${icon('pin', 18)}Address</span><textarea name="line" required minlength="8" maxlength="300" autocomplete="street-address">${h(a.line || '')}</textarea></label><label class="fld"><span>${icon('phone', 18)}Phone</span><input name="phone" type="tel" inputmode="tel" required pattern="[0-9+ \\x2d]{8,20}" autocomplete="tel" value="${h(a.phone || '')}"></label>${geoBlock(a)}<label class="fld"><span>${icon('edit', 18)}Note <small class="opt">Optional</small></span><input name="note" maxlength="200" value="${h(a.note || '')}"></label>`;
 async function showPin(form) {
@@ -417,9 +470,9 @@ async function showPin(form) {
   const { lat, lng } = form.elements;
   const point = () => ({ lat: Number(lat.value), lng: Number(lng.value) });
   box.hidden = false;
-  if (box._picker) { box._picker.set(point()); box._picker.map.jumpTo({ center: [point().lng, point().lat] }); return; }
+  if (box._picker) { box._picker.set(point()); box._picker.map.jumpTo({ center: [point().lng, point().lat], zoom: 17 }); return; }
   const holder = $('#mapc', box) || box;
-  const m = await osmMap(holder, point(), 15, () => staticMapFallback(box, point()));
+  const m = await osmMap(holder, point(), 17, () => staticMapFallback(box, point()));
   if (!m || !document.contains(box)) { if (!box._picker) staticMapFallback(box, point()); return; }
   const { map } = m;
   new ResizeObserver(() => map.resize()).observe(holder);
@@ -464,22 +517,40 @@ function renderCheckout() {
   if (!state.user) { location.hash = 'account?next=checkout'; return; }
   if (!state.cart.length) { location.hash = 'cart'; return; }
   const cr = cartRest(), total = cartTotal();
-  main.innerHTML = `<h1 class="page-title"><small>${h(cr.name)}</small>Checkout</h1><div class="two"><form class="panel" id="co">${addressFields(state.user.address || {})}<label class="fld" style="grid-template-columns:auto 1fr;align-items:center;gap:10px"><input type="checkbox" name="save" checked style="width:20px;min-height:20px;accent-color:var(--g)"><span>Save address</span></label>${prefsForm(state.user.prefs || {})}<div class="pay"><label><input type="radio" name="payment" value="mock" checked><span>${icon('card', 22)}Pay now</span></label><label><input type="radio" name="payment" value="cod"><span>${icon('cash', 22)}Cash</span></label></div><p class="err" id="coerr" role="alert"></p><button class="btn" type="submit">Place order · ${money(total)}</button></form><div>${receiptHtml({ lines: state.cart, total, stage: 'CONFIRMED', flat: true, head: cr.name.toUpperCase() })}<p class="qline" id="qline"></p><p class="qline" id="etaline"></p></div></div>`;
-  loadQueues().then(() => { const q = queueOf(cr.id), el = $('#qline'); if (el && q) el.innerHTML = `${icon('clock', 18)}<span>${queueText(q)}. Ready in about ${q.etaMin} min.</span>`; });
-  const form = $('#co'); bindLocate(form); bindPrefs(form);
-  const etaLine = async () => { const el = $('#etaline'); if (!el) return; if (!hasPin(form)) { el.innerHTML = ''; return; } try { const e = await api(`/eta?restaurantId=${encodeURIComponent(cr.id)}&lat=${form.elements.lat.value}&lng=${form.elements.lng.value}`); if ($('#etaline')) el.innerHTML = `${icon('clock', 18)}<span>Delivery in about ${e.totalMin} min · ${km(e.distanceM)}${e.source === 'tomtom' ? ', with live traffic' : ''}.</span>`; } catch { el.innerHTML = ''; } };
-  form.addEventListener('gather:pin', etaLine);
-  form.elements.lat.addEventListener('change', etaLine); form.elements.lng.addEventListener('change', etaLine);
-  etaLine();
-  form.onsubmit = async (ev) => {
-    ev.preventDefault(); const b = form.querySelector('[type=submit]'); b.disabled = true;
+  const addrs = state.user.addresses || [];
+  let sel = selAddr();
+  if (sel && addrs.length && !addrs.some((a) => a.id === sel.id)) sel = null;
+  if (!sel && addrs.length) sel = addrs[0];
+  if (sel) saveSelAddr(sel);
+  const addrRow = (a) => `<label class="acard pick ${sel?.id === a.id ? 'on' : ''}"><input type="radio" name="addr" value="${h(a.id)}" ${sel?.id === a.id ? 'checked' : ''} hidden><span class="aic">${icon(addrLabelIcon(a.label), 20)}</span><div class="ab"><b>${h(a.label)}</b><small>${h(a.line)}</small></div><i class="ck">${icon('check', 16)}</i></label>`;
+  main.innerHTML = `<h1 class="page-title"><small>${h(cr.name)}</small>Checkout</h1><div class="two"><form class="panel" id="co"><h3 class="sub">${icon('pin', 20)}Deliver to</h3><div id="coaddr">${addrs.length ? addrs.map(addrRow).join('') : `<p class="hint">No saved addresses yet. Add one to your account first.</p>`}<a class="lnk" href="#account?next=checkout">${icon('plus', 14)}Add a new address</a></div>${prefsCards(state.user.prefs || {})}<label class="fld" style="margin-top:14px"><span>${icon('edit', 18)}Delivery note <small class="opt">Optional</small></span><input name="prefnote" maxlength="200" placeholder="For example: the gate is shared with the next house" value="${h(state.user.prefs?.note || '')}"></label><p class="err" id="coerr" role="alert"></p></form><div>${receiptHtml({ lines: state.cart, total, stage: 'CONFIRMED', flat: true, head: cr.name.toUpperCase(), rail: false, extra: '<div id="rqueue"></div><div id="reta"></div>' })}<div class="payrow" id="payrow"><label class="payc on"><input type="radio" name="payment" value="mock" checked hidden><span>${icon('card', 22)}Pay now</span></label><label class="payc"><input type="radio" name="payment" value="cod" hidden><span>${icon('cash', 22)}Cash on delivery</span></label></div><button class="btn big" id="place" type="button">${icon('card', 20)}Place order · ${money(total)}</button></div></div>`;
+  const form = $('#co'); bindPrefCards(form);
+  const paintPay = () => { const v = $('#payrow input:checked')?.value || 'mock'; $$('#payrow .payc').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked)); $('#place').innerHTML = `${icon(v === 'cod' ? 'cash' : 'card', 20)}Place order · ${money(total)}`; };
+  $$('#payrow input[name=payment]').forEach((r) => r.addEventListener('change', paintPay));
+  const etaPill = async () => {
+    const el = $('#reta'); if (!el) return;
+    const a = selAddr(); if (!a) { el.innerHTML = ''; return; }
+    try { const e = await api(`/eta?restaurantId=${encodeURIComponent(cr.id)}&lat=${a.lat}&lng=${a.lng}`); if ($('#reta')) el.innerHTML = `<div class="rceta">${icon('clock', 16)}<span>Delivery in about <b>${e.totalMin} min</b> · ${km(e.distanceM)}</span></div>`; } catch { el.innerHTML = ''; }
+  };
+  const queueSec = (q) => !q ? '' : q.ahead === 0
+    ? `<div class="qsec ok">${icon('flame', 20)}<div><b>No wait at the kitchen</b><small>Food ready in about ${q.etaMin} min once you order</small></div></div>`
+    : `<div class="qsec ${q.ahead <= 2 ? 'mid' : 'busy'}">${icon('receipt', 20)}<div><b>${q.ahead} ${q.ahead === 1 ? 'order' : 'orders'} ahead of you</b><small>Ready in about ${q.etaMin} min</small></div></div>`;
+  loadQueues().then(() => { const el = $('#rqueue'); if (el) el.innerHTML = queueSec(queueOf(cr.id)); });
+  $$('#coaddr input[name=addr]').forEach((r) => r.addEventListener('change', () => {
+    const a = addrs.find((x) => x.id === r.value); if (!a) return;
+    $$('#coaddr .acard').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked));
+    pickAddr(a); etaPill();
+  }));
+  etaPill();
+  $('#place').onclick = async (ev) => {
+    const b = ev.currentTarget; b.disabled = true;
     try {
-      if (!hasPin(form)) throw new Error('Tap "Use my location" so we can find you.');
-      const address = readAddress(form);
-      if (form.elements.save.checked) state.user = { ...(await api('/me/address', { method: 'PUT', body: address })).user, prefs: state.user.prefs };
+      const a = selAddr();
+      if (!a) throw new Error('Choose a delivery address first.');
       await savePrefs(form);
       state.checkoutKey ||= crypto.randomUUID();
-      const d = await api('/orders', { method: 'POST', headers: { 'Idempotency-Key': state.checkoutKey }, body: { restaurantId: cr.id, items: state.cart.map((l) => ({ itemId: l.itemId, qty: l.qty, modifiers: l.modifiers })), address, payment: form.elements.payment.value } });
+      const address = { line: a.line, phone: a.phone, lat: a.lat, lng: a.lng, note: a.note || '' };
+      const d = await api('/orders', { method: 'POST', headers: { 'Idempotency-Key': state.checkoutKey }, body: { restaurantId: cr.id, items: state.cart.map((l) => ({ itemId: l.itemId, qty: l.qty, modifiers: l.modifiers })), address, payment: $('#payrow input:checked')?.value || 'mock' } });
       state.cart = []; state.checkoutKey = null; persist(); location.hash = `order/${d.orderId}`;
     } catch (err) { $('#coerr').textContent = err.message; b.disabled = false; }
   };
@@ -501,9 +572,41 @@ function renderForgot() {
 function renderAccount() {
   if (parts0() === 'forgot' && !state.user) return renderForgot();
   if (state.user) {
-    main.innerHTML = `<h1 class="page-title"><small>${h(state.user.email)}</small>Hello, ${h(state.user.name.split(' ')[0])}</h1><div class="two even"><form class="panel" id="af">${addressFields(state.user.address || {})}<p class="err" id="aerr" role="alert"></p><button class="btn" type="submit">Save</button></form><div class="panel"><a class="btn sec" href="#orders">${icon('receipt', 18)}Orders</a><a class="btn sec" href="#settings">${icon('gear', 18)}Settings</a>${state.user.role === 'business' ? `<a class="btn sec" href="#business/dashboard">${icon('store', 18)}My restaurant</a>` : ''}<button class="btn dark" id="out">${icon('logout', 18)}Sign out</button></div></div>`;
-    const f = $('#af'); bindLocate(f);
-    f.onsubmit = async (ev) => { ev.preventDefault(); try { if (!hasPin(f)) throw new Error('Tap "Use my location" so we can find you.'); state.user = (await api('/me/address', { method: 'PUT', body: readAddress(f) })).user; toast('Saved'); } catch (err) { $('#aerr').textContent = err.message; } };
+    const addrCard = (a) => `<div class="acard"><span class="aic">${icon(addrLabelIcon(a.label), 20)}</span><div class="ab"><b>${h(a.label)}</b><small>${h(a.line)}</small><small>${h(a.phone)}</small></div><button type="button" class="ib" data-aed="${h(a.id)}" aria-label="Edit ${h(a.label)}">${icon('edit', 18)}</button><button type="button" class="ib del" data-adel="${h(a.id)}" aria-label="Delete ${h(a.label)}">${icon('trash', 18)}</button></div>`;
+    const addrFormHtml = (a = {}) => `<form id="addrf" class="aform"><div class="seg segs">${['Home', 'Work', 'Other'].map((l) => `<button type="button" class="${(a.label || 'Home') === l ? 'on' : ''}" data-lbl="${l}">${icon(addrLabelIcon(l), 16)}${l}</button>`).join('')}</div><input type="hidden" name="label" value="${h(a.label || 'Home')}">${addressFields(a)}<p class="err" id="adrerr" role="alert"></p><div class="rvacts"><button class="btn sm" type="submit">${a.id ? 'Save changes' : 'Save address'}</button><button type="button" class="btn sm sec" id="adrcancel">Cancel</button></div></form>`;
+    main.innerHTML = `<h1 class="page-title"><small>${h(state.user.email)}</small>Hello, ${h(state.user.name.split(' ')[0])}</h1><div class="two even"><div class="panel"><h3 class="sub">${icon('pin', 20)}Saved addresses</h3><div id="alist">${(state.user.addresses || []).length ? state.user.addresses.map(addrCard).join('') : `<p class="hint">No saved addresses yet. Add one for one-tap checkout.</p>`}</div><button class="btn sec sm" id="aadd" style="margin-top:10px">${icon('plus', 18)}Add a new address</button><div id="aform"></div></div><div class="panel"><a class="btn sec" href="#orders">${icon('receipt', 18)}Orders</a><a class="btn sec" href="#settings">${icon('gear', 18)}Settings</a>${state.user.role === 'business' ? `<a class="btn sec" href="#business/dashboard">${icon('store', 18)}My restaurant</a>` : ''}<button class="btn dark" id="out">${icon('logout', 18)}Sign out</button></div></div>`;
+    const wantsCheckout = new URLSearchParams(location.hash.split('?')[1]).get('next') === 'checkout';
+    const bindAddrForm = (a) => {
+      const f = $('#addrf'); if (!f) return;
+      $$('#addrf [data-lbl]').forEach((b) => b.onclick = () => { $$('#addrf [data-lbl]').forEach((x) => x.classList.toggle('on', x === b)); f.elements.label.value = b.dataset.lbl; });
+      bindLocate(f);
+      $('#adrcancel').onclick = () => { $('#aform').innerHTML = ''; };
+      f.onsubmit = async (ev) => {
+        ev.preventDefault();
+        try {
+          if (!hasPin(f)) throw new Error('Tap "Use my location" so we can find you.');
+          const body = { label: f.elements.label.value, ...readAddress(f) };
+          const d = await api(a.id ? `/me/addresses/${a.id}` : '/me/addresses', { method: a.id ? 'PUT' : 'POST', body });
+          state.user.addresses = d.addresses;
+          const sel = selAddr();
+          if (sel?.id === d.address.id) pickAddr(d.address);
+          toast(a.id ? 'Address updated' : 'Address saved');
+          if (!a.id && wantsCheckout) { pickAddr(d.address); location.hash = 'checkout'; return; }
+          renderAccount();
+        } catch (err) { $('#adrerr').textContent = err.message; }
+      };
+    };
+    $('#aadd').onclick = () => { const legacy = state.user.address && !(state.user.addresses || []).length ? { ...state.user.address, label: 'Home' } : {}; $('#aform').innerHTML = addrFormHtml(legacy); bindAddrForm(legacy); };
+    $$('#alist [data-aed]').forEach((b) => b.onclick = () => { const a = (state.user.addresses || []).find((x) => x.id === b.dataset.aed); if (!a) return; $('#aform').innerHTML = addrFormHtml(a); bindAddrForm(a); });
+    $$('#alist [data-adel]').forEach((b) => b.onclick = async () => {
+      if (!confirm('Delete this address?')) return;
+      try {
+        const d = await api(`/me/addresses/${b.dataset.adel}`, { method: 'DELETE', body: {} });
+        state.user.addresses = d.addresses;
+        if (selAddr()?.id === b.dataset.adel) { saveSelAddr(null); drawChip(); dispatchEvent(new Event('gather:here')); }
+        toast('Address deleted'); renderAccount();
+      } catch (err) { toast(err.message, 'bad'); }
+    });
     $('#out').onclick = async () => { await api('/auth/logout', { method: 'POST', body: {} }); state.user = null; localStorage.setItem('gather-logout', String(Date.now())); shell('account'); renderAccount(); };
     return;
   }

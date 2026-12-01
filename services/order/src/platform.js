@@ -5,7 +5,7 @@ import { createKitchenQueue, registerGroups } from './groups.js';
 import { registerExtras, crowFlies } from './extras.js';
 const scrypt = promisify(scryptCb);
 const digest = s => createHash('sha256').update(s).digest('hex');
-const publicUser = u => ({ id: u.id, name: u.name, email: u.email, address: u.address || null, role: u.role || 'customer', restaurantId: u.restaurantId || null, favorites: u.favorites || [], prefs: u.prefs || { delivery: [], note: '' } });
+const publicUser = u => ({ id: u.id, name: u.name, email: u.email, address: u.address || null, addresses: u.addresses || [], role: u.role || 'customer', restaurantId: u.restaurantId || null, favorites: u.favorites || [], prefs: u.prefs || { delivery: [], note: '' } });
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const finitePoint = p => p && Number.isFinite(p.lat) && Math.abs(p.lat) <= 90 && Number.isFinite(p.lng) && Math.abs(p.lng) <= 180;
 const transitions = { CONFIRMED: 'PREPARING', PREPARING: 'READY', READY: 'OUT_FOR_DELIVERY', OUT_FOR_DELIVERY: 'DELIVERED' };
@@ -169,7 +169,11 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
     if(token)await store.remove('session',digest(token));
     reply.header('Set-Cookie',`session=; ${cookieOptions}; Max-Age=0`);return{ok:true};
   });
-  app.get('/api/me',async req=>({user:publicUser(await current(req))}));
+  app.get('/api/me',async req=>{
+    const user=await current(req);
+    if(!Array.isArray(user.addresses)){user.addresses=user.address?[{id:randomUUID(),label:'Home',line:user.address.line,phone:user.address.phone,lat:user.address.lat,lng:user.address.lng,note:user.address.note||''}]:[];await store.put('user',user.email,user);}
+    return{user:publicUser(user)};
+  });
   app.post('/api/auth/forgot',async req=>{
     const email=String(req.body?.email||'').trim().toLowerCase();
     const user=/^\S+@\S+\.\S+$/.test(email)?await store.get('user',email):null;

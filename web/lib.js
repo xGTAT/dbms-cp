@@ -59,6 +59,12 @@ const P = {
   share: '<path d="M12 15V3m-4 4 4-4 4 4M5 12v8h14v-8"/>',
   star: '<path d="M12 2.5l2.9 6.2 6.7.8-5 4.6 1.4 6.7L12 17.4l-6 3.4 1.4-6.7-5-4.6 6.7-.8L12 2.5Z"/>',
   eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  bell: '<path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7Z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  bellx: '<path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7Z"/><path d="M10 20a2 2 0 0 0 4 0"/><path d="M3 3l18 18"/>',
+  phonex: '<path d="M6 3h4l2 5-2.5 1.5a11 11 0 0 0 5 5L16 12l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 4 6a2 2 0 0 1 2-3Z"/><path d="M3 3l18 18"/>',
+  cutlery: '<path d="M6 3v6a2 2 0 0 0 2 2 2 2 0 0 0 2-2V3"/><path d="M8 11v10M8 3v4"/><path d="M17 3c-1.7 0-3 2-3 5 0 2.5 1 4 3 4v9"/>',
+  door: '<rect x="6" y="3" width="12" height="18" rx="1"/><circle cx="15" cy="12" r="1.2"/>',
+
 };
 export const icon = (n, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.bag}</svg>`;
 export const vegMark = (veg) => `<span class="veg ${veg ? '' : 'nv'}" title="${veg ? 'Veg' : 'Non-veg'}" role="img" aria-label="${veg ? 'Veg' : 'Non-veg'}"><i></i></span>`;

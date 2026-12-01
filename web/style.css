@@ -372,3 +372,62 @@ h3.sub{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.
 .credits{margin-top:26px;background:#fff;border-radius:18px;padding:4px 18px;box-shadow:2px 8px 20px rgba(16,35,26,.06)}
 .credits summary{display:flex;align-items:center;gap:8px;padding:14px 0;font-weight:700;cursor:pointer}
 .credits p{padding:0 0 14px}
+
+/* ---------- saved addresses + location menu ---------- */
+#locmenu{position:fixed;z-index:60;min-width:320px;max-width:380px;background:#fff;border-radius:22px;box-shadow:0 18px 50px rgba(16,35,26,.22);padding:8px;display:none;max-height:70vh;overflow:auto}
+#locmenu.open{display:block}
+.lm-head{display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em;padding:10px 14px 6px}
+.lm-item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 14px;border-radius:16px;color:var(--ink);transition:background .15s}
+.lm-item:hover{background:var(--bg)}
+.lm-item.on{background:var(--gl)}
+.lm-item svg{flex:0 0 auto;color:var(--g)}
+.lm-item span{flex:1;min-width:0}
+.lm-item b{display:block;font-size:15px}
+.lm-item small{display:block;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lm-item .ck{color:var(--g);display:flex}
+.lm-none{padding:4px 14px 8px;color:var(--mut);font-size:14px}
+.acard{display:flex;align-items:center;gap:12px;background:#fff;border:1.5px solid var(--line);border-radius:18px;padding:12px 14px;margin-bottom:10px}
+.acard .aic{width:40px;height:40px;border-radius:12px;background:var(--gl);color:var(--g);display:grid;place-items:center;flex:0 0 auto}
+.acard .ab{flex:1;min-width:0}
+.acard .ab b{display:block;font-size:15.5px}
+.acard .ab small{display:block;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acard.pick{cursor:pointer;transition:border-color .15s,background .15s}
+.acard.pick:hover{border-color:var(--g)}
+.acard.pick.on{border-color:var(--g);background:var(--gl)}
+.acard .ck{display:none;color:var(--g)}
+.acard.pick.on .ck{display:flex}
+.aform{margin-top:14px;border-top:1.5px solid var(--line);padding-top:16px}
+.seg.segs{margin-bottom:14px}
+.seg.segs button svg{flex:0 0 auto}
+/* ---------- delivery preference cards ---------- */
+.pfwrap{display:flex;align-items:center;gap:8px}
+.pfview{overflow:hidden;flex:1}
+.pfcs{display:flex;transition:transform .3s ease}
+.pfpage{flex:0 0 100%;display:flex;gap:10px;min-width:0}
+.pfc{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:14px 8px 12px;cursor:pointer;position:relative;transition:border-color .15s,background .15s,transform .15s}
+.pfc:hover{border-color:var(--g);transform:translateY(-1px)}
+.pfc .pfi{width:44px;height:44px;border-radius:14px;background:var(--bg);display:grid;place-items:center;color:var(--mut);transition:background .15s,color .15s}
+.pfc .pfl{font-size:13px;font-weight:600;line-height:1.25;color:var(--ink)}
+.pfc .ck{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;background:var(--g);color:#fff;display:none;place-items:center}
+.pfc.on{border-color:var(--g);background:var(--gl)}
+.pfc.on .pfi{background:var(--g);color:#fff}
+.pfc.on .ck{display:grid}
+.pfar{flex:0 0 auto;width:38px;height:38px;border-radius:50%;background:#fff;border:1.5px solid var(--line);display:grid;place-items:center;color:var(--ink);transition:background .15s,border-color .15s}
+.pfar:hover{border-color:var(--g);color:var(--g)}
+.pfar.hid{visibility:hidden}
+/* ---------- checkout receipt extras ---------- */
+.qsec{display:flex;gap:12px;align-items:center;margin-top:14px;padding:12px 14px;border-radius:16px;font-size:14.5px}
+.qsec svg{flex:0 0 auto}
+.qsec b{display:block;font-size:15px}
+.qsec small{color:inherit;opacity:.75}
+.qsec.ok{background:var(--gl);color:var(--g)}
+.qsec.mid{background:#fdf3dd;color:#8a5a00}
+.qsec.busy{background:#fde4e0;color:#b3261e}
+.rceta{display:inline-flex;align-items:center;gap:8px;background:var(--ink);color:#fff;border-radius:99px;padding:9px 16px;font-size:14.5px;font-weight:600;margin-top:10px}
+.rceta b{font-weight:800}
+.payrow{display:flex;gap:10px;margin-top:14px}
+.payc{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:14px 10px;font-weight:700;font-size:15px;cursor:pointer;transition:border-color .15s,background .15s}
+.payc:hover{border-color:var(--g)}
+.payc.on{border-color:var(--g);background:var(--gl);color:var(--g)}
+.btn.big{width:100%;height:58px;font-size:18px}
+#place svg{flex:0 0 auto}
