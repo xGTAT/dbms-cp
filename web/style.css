@@ -355,6 +355,8 @@ h3.sub{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.
 .stars{display:flex;gap:4px;margin-bottom:10px}
 .str{color:#c3cec7;padding:2px;border-radius:8px}.str.on{color:#e8a020}.str.on svg{fill:#e8a020}
 .rvw textarea{width:100%;min-height:84px;border:1px solid var(--line);border-radius:14px;padding:10px 12px;font:inherit;resize:vertical;background:#fff;margin-bottom:10px}
+.rvacts{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.rvdel{color:var(--red)}.rvdel svg{color:var(--red)}
 .rvi{background:#fff;border-radius:18px;padding:14px 18px;margin-bottom:12px;box-shadow:2px 8px 20px rgba(16,35,26,.06)}
 .rvh{display:flex;align-items:center;gap:10px}.rvh small{color:var(--mut);margin-left:auto}
 .strs{display:flex;gap:1px;color:#c3cec7}.strs svg.on{color:#e8a020;fill:#e8a020}

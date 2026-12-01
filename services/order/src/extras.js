@@ -188,6 +188,14 @@ export function registerExtras(app, { store, current, upstream, fail, finitePoin
     await store.put('review', checkout.orderId, review);
     return { review: clean(review) };
   });
+  app.delete('/api/orders/:id/review', async (req) => {
+    const user = await own(req), checkout = await store.get('checkout', req.params.id);
+    if (!checkout || checkout.customerId !== user.id) throw fail(404, 'Order not found.');
+    const old = await store.get('review', checkout.orderId);
+    if (!old) throw fail(404, 'No review to delete.');
+    await store.remove('review', checkout.orderId);
+    return { ok: true };
+  });
   app.get('/api/me/reviews', async (req) => {
     const user = await own(req), out = {};
     for (const r of await store.list('review')) if (r.userId === user.id) out[r.orderId] = clean(r);

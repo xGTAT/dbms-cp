@@ -48,7 +48,7 @@ async function loadMyReviews() { if (!state.user) return {}; try { state.reviews
 const starsRow = (r, sz = 14) => `<span class="strs">${[1, 2, 3, 4, 5].map((n) => icon('star', sz).replace('<svg ', `<svg class="${n <= r ? 'on' : ''}" `)).join('')}</span>`;
 const reviewListHtml = (d, empty) => `${d.count ? `<p class="hint" style="margin:0 0 14px">${d.avg} average across ${d.count} review${d.count === 1 ? '' : 's'}.</p>` : ''}${d.count ? d.reviews.map((r) => `<div class="rvi"><div class="rvh"><b>${h(r.name)}</b>${starsRow(r.rating)}<small>${when(r.updatedAt)}</small></div>${r.text ? `<p>${h(r.text)}</p>` : ''}</div>`).join('') : `<p class="hint">${empty}</p>`}`;
 function reviewFormHtml(o, rv) {
-  return `<div class="rvw"><h3>${icon('star', 20)}${rv ? `Your review of ${h(o.restaurantName || 'this order')}` : `Rate ${h(o.restaurantName || 'this order')}`}</h3><div class="stars" role="radiogroup" aria-label="Your rating">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="str ${rv && n <= rv.rating ? 'on' : ''}" data-star="${n}" role="radio" aria-checked="${rv?.rating === n}" aria-label="${n} star${n > 1 ? 's' : ''}">${icon('star', 26)}</button>`).join('')}</div><textarea id="rtext" maxlength="600" rows="3" aria-label="Review text" placeholder="How was the food and the delivery? Optional.">${h(rv?.text || '')}</textarea><p class="err" id="rverr" role="alert"></p><button class="btn sm" id="rvsave">${rv ? 'Update review' : 'Post review'}</button></div>`;
+  return `<div class="rvw"><h3>${icon('star', 20)}${rv ? `Your review of ${h(o.restaurantName || 'this order')}` : `Rate ${h(o.restaurantName || 'this order')}`}</h3><div class="stars" role="radiogroup" aria-label="Your rating">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="str ${rv && n <= rv.rating ? 'on' : ''}" data-star="${n}" role="radio" aria-checked="${rv?.rating === n}" aria-label="${n} star${n > 1 ? 's' : ''}">${icon('star', 26)}</button>`).join('')}</div><textarea id="rtext" maxlength="600" rows="3" aria-label="Review text" placeholder="How was the food and the delivery? Optional.">${h(rv?.text || '')}</textarea><p class="err" id="rverr" role="alert"></p><div class="rvacts"><button class="btn sm" id="rvsave">${rv ? 'Update review' : 'Post review'}</button>${rv ? `<button type="button" class="btn sm sec rvdel" id="rvdel">${icon('trash', 16)}Delete review</button>` : ''}</div></div>`;
 }
 function bindReview(root, orderId, done) {
   let rating = state.reviews?.[orderId]?.rating || 0;
@@ -63,6 +63,21 @@ function bindReview(root, orderId, done) {
       state.reviews = { ...(state.reviews || {}), [orderId]: d.review };
       toast('Review saved'); done?.(d.review);
     } catch (err) { $('#rverr', root).textContent = err.message; b.disabled = false; }
+  };
+  const del = $('#rvdel', root);
+  if (del) del.onclick = async () => {
+    // Two-tap confirm for the destructive action, inline so no modal juggling.
+    if (del.dataset.arm !== '1') {
+      del.dataset.arm = '1'; del.innerHTML = `${icon('trash', 16)}Tap again to delete`;
+      setTimeout(() => { if (del.isConnected) { del.dataset.arm = ''; del.innerHTML = `${icon('trash', 16)}Delete review`; } }, 3500);
+      return;
+    }
+    del.disabled = true;
+    try {
+      await api(`/orders/${orderId}/review`, { method: 'DELETE', body: {} });
+      const next = { ...(state.reviews || {}) }; delete next[orderId]; state.reviews = next;
+      toast('Review deleted'); done?.(null);
+    } catch (err) { $('#rverr', root).textContent = err.message; del.disabled = false; }
   };
 }
 async function loadReviewsFor(id) {
