@@ -530,7 +530,9 @@ function staticMapFallback(el, point) {
 /* Swiggy/Zomato-style rider: a delivery-bike icon on a circular badge, drawn once
    on a canvas and rotated with the direction of travel. */
 const riderBadge = (map) => new Promise((resolve) => {
+  // Images can only be registered after the style has loaded.
   if (map.hasImage('rider')) return resolve();
+  if (!map.loaded()) { map.once('load', () => riderBadge(map).then(resolve)); setTimeout(resolve, 8000); return; }
   const size = 64, cv = document.createElement('canvas'); cv.width = cv.height = size;
   const x = cv.getContext('2d');
   x.beginPath(); x.arc(size / 2, size / 2, size / 2 - 4, 0, Math.PI * 2); x.fillStyle = '#e5412d'; x.fill();
