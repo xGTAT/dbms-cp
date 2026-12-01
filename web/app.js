@@ -243,8 +243,14 @@ function railHtml(stage) {
   const idx = STAGES.findIndex((s) => s[0] === stage);
   return `<div class="rail">${STAGES.map(([s, ic], i) => `${i ? `<s class="${i <= idx ? 'd' : ''}"></s>` : ''}<div class="st"><b class="${i < idx ? 'd' : i === idx ? 'c' : ''}">${icon(i < idx ? 'check' : ic, 16)}</b><em>${stageLabel[s]}</em></div>`).join('')}</div>`;
 }
-function receiptHtml({ lines, total, stage, flat = false, head, rail = true, extra = '', eta = false, tax = null }) {
-  return `<div class="rc ${flat ? 'flat' : ''}"><div class="h"><span>${icon('receipt', 16)} ${h(head || 'RECEIPT')}</span>${eta ? '<span id="reta" class="heta" hidden></span>' : ''}</div>${lines.length ? lines.map((l) => `<div class="r"><span>${l.veg === undefined ? '' : vegMark(l.veg)}${l.qty} × ${h(l.name)}</span><b>${money(l.qty * l.unitMinor)}</b></div>`).join('') : `<div class="r" style="justify-content:center;color:var(--mut);padding:14px 0 8px">nothing here, yet</div>`}${tax != null ? `<div class="r gst"><span>GST</span><b>${money(tax)}</b></div>` : ''}<div class="tot"><span>Total</span><span>${money(total)}</span></div>${extra}${rail ? railHtml(stage) : ''}</div>`;
+const addrPlace = (o) => {
+  const a = o.address || {};
+  const saved = (state.user?.addresses || []).find((x) => Number.isFinite(x.lat) && Number.isFinite(a.lat) && Math.abs(x.lat - a.lat) < 0.0005 && Math.abs(x.lng - a.lng) < 0.0005);
+  if (saved) return saved.label;
+  return (a.line || '').split(',').slice(0, 2).join(',');
+};
+function receiptHtml({ lines, total, stage, flat = false, head, rail = true, extra = '', eta = false, tax = null, group = null }) {
+  return `<div class="rc ${flat ? 'flat' : ''}"><div class="h"><span>${icon('receipt', 16)} ${h(head || 'RECEIPT')}</span>${group ? `<span class="tag" style="margin-left:auto;gap:5px;letter-spacing:0">${icon('users', 13)}Group order · ${group.shares.length}</span>` : ''}${eta ? '<span id="reta" class="heta" hidden></span>' : ''}</div>${lines.length ? lines.map((l) => `<div class="r"><span>${l.veg === undefined ? '' : vegMark(l.veg)}${l.qty} × ${h(l.name)}</span><b>${money(l.qty * l.unitMinor)}</b></div>`).join('') : `<div class="r" style="justify-content:center;color:var(--mut);padding:14px 0 8px">nothing here, yet</div>`}${tax != null ? `<div class="r gst"><span>GST</span><b>${money(tax)}</b></div>` : ''}<div class="tot"><span>Total</span><span>${money(total)}</span></div>${extra}${rail ? railHtml(stage) : ''}</div>`;
 }
 
 /* ---------- kitchen queue ---------- */
@@ -1006,7 +1012,7 @@ async function renderOrder(id) {
     const bad = o.status === 'CANCELLED';
     const d = $('#odetails');
     if (!d) return;
-    d.innerHTML = `${receiptHtml({ lines: o.items.map((i) => ({ ...i })), total: o.totalMinor, tax: o.taxMinor ?? null, stage: bad ? 'CONFIRMED' : o.stage, flat: true, head: `ORDER ${id.slice(0, 8).toUpperCase()}` })}<div class="panel" style="margin-top:18px"><div class="row"><span>${icon('pin', 16)}Delivering to</span><span style="text-align:right;max-width:60%">${h(o.address.line)}</span></div><div class="row"><span>${icon('bike', 16)}Partner</span><span>${h(o.driver?.name || '')}</span></div><div class="row"><span>${icon(o.payment?.method === 'cod' ? 'cash' : 'card', 16)}Payment</span><span>${h(o.payment?.status === 'REFUNDED' ? 'Refunded' : o.payment?.status === 'VOIDED' ? 'Not charged' : o.payment?.label || '')}</span></div>${o.stage === 'CONFIRMED' ? `<button class="btn sec sm" id="cancel" style="margin-top:12px">${icon('x', 18)}Cancel order</button>` : ''}</div>${o.stage === 'DELIVERED' ? '<div class="panel" id="rvpanel" style="margin-top:18px"></div>' : ''}`;
+    d.innerHTML = `${receiptHtml({ lines: o.items.map((i) => ({ ...i })), total: o.totalMinor, tax: o.taxMinor ?? null, stage: bad ? 'CONFIRMED' : o.stage, flat: true, head: `ORDER ${id.slice(0, 8).toUpperCase()}`, group: o.group || null })}<div class="oinfo"><div class="oin">${icon('pin', 20)}<b>Delivering to</b><span class="ov">${h(addrPlace(o))}</span></div><div class="oin">${icon('bike', 20)}<b>Partner</b><span class="ov">${h(o.driver?.name || '—')}</span></div><div class="oin">${icon(o.payment?.method === 'cod' ? 'cash' : 'card', 20)}<b>Payment</b><span class="ov">${h(o.payment?.status === 'REFUNDED' ? 'Refunded' : o.payment?.status === 'VOIDED' ? 'Not charged' : o.payment?.label || '—')}</span></div></div>${o.stage === 'CONFIRMED' ? `<button class="btn sec sm" id="cancel" style="margin-top:16px">${icon('x', 18)}Cancel order</button>` : ''}</div>${o.stage === 'DELIVERED' ? '<div class="panel" id="rvpanel" style="margin-top:18px"></div>' : ''}`;
     const cb = $('#cancel');
     if (cb) cb.onclick = async () => { if (!confirm('Cancel this order?')) return; cb.disabled = true; try { await api(`/orders/${id}/cancel`, { method: 'POST', body: { reason: 'Changed my mind' } }); toast('Order cancelled'); await refresh(); } catch (err) { toast(err.message); cb.disabled = false; } };
     const fillReview = () => { const p2 = $('#rvpanel'); if (!p2) return; p2.innerHTML = reviewFormHtml(o, state.reviews?.[o.orderId]); bindReview(p2, o.orderId, fillReview); };
@@ -1018,15 +1024,13 @@ async function renderOrder(id) {
     const bad = o.status === 'CANCELLED';
     if (!built) {
       built = true;
-      main.innerHTML = `<div style="margin:18px 0 4px">${backHtml()}</div><h1 class="page-title"><small id="osmall"></small><span id="otitle" data-txt=""></span></h1><p class="qline big" id="oq" hidden></p><p class="qline" id="ogroup" hidden></p><div class="two"><div id="odetails"></div><div class="mapw"><div id="tmap" class="map"></div><div class="etapill" id="teta" hidden></div></div></div>`;
+      main.innerHTML = `<h1 class="page-title" style="margin-top:18px"><small id="osmall"></small><span id="otitle" data-txt=""></span></h1><p class="qline big" id="oq" hidden></p><div class="two"><div id="odetails"></div><div class="mapw"><div id="tmap" class="map"></div><div class="etapill" id="teta" hidden></div></div></div>`;
       mm = await mountTrackMap($('#tmap'), o);
       renderDetails(o);
     }
     setHeading(o);
     const oq = $('#oq');
     if (oq) { const show = o.ahead > 0 && !bad; oq.hidden = !show; if (show) oq.innerHTML = `${icon('receipt', 20)}<span>${o.ahead} ${o.ahead === 1 ? 'order is' : 'orders are'} ahead of yours.</span>`; }
-    const og = $('#ogroup');
-    if (og) { const show = !!o.group; og.hidden = !show; if (show) og.innerHTML = `${icon('users', 18)}<span>Group order for ${o.group.shares.length} ${o.group.shares.length === 1 ? 'person' : 'people'}.</span>`; }
     if (o.stage !== lastStage) {
       if (lastStage !== null) renderDetails(o);
       lastStage = o.stage;
