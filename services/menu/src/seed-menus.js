@@ -11439,5 +11439,1513 @@ export const listedMenuItems = [
   "tags": [
    "veg"
   ]
+ },
+ {
+  "_id": "item_shabree_honey_chilli_potato",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Honey Chilli Potato",
+  "category": "Starters",
+  "basePrice": 23800,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_honey_chilli_mushroom",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Honey Chilli Mushroom",
+  "category": "Starters",
+  "basePrice": 23800,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_paneer_tikka",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Paneer Tikka",
+  "category": "Starters",
+  "basePrice": 25200,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_paneer_hariyali_tikka",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Paneer Hariyali Tikka",
+  "category": "Starters",
+  "basePrice": 25200,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_paneer_malai_tikka",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Paneer Malai Tikka",
+  "category": "Starters",
+  "basePrice": 25700,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_lasuni_mushroom_tikka",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Lasuni Mushroom Tikka",
+  "category": "Starters",
+  "basePrice": 25700,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_paneer_hot_chilly",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Paneer Hot Chilly",
+  "category": "Starters",
+  "basePrice": 25400,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_corn_crispy",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Corn Crispy",
+  "category": "Starters",
+  "basePrice": 23800,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_harabhara_kebab",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Harabhara Kebab",
+  "category": "Starters",
+  "basePrice": 23800,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_paneer_pakoda",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Paneer Pakoda",
+  "category": "Starters",
+  "basePrice": 17600,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_masala_papad",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Masala Papad",
+  "category": "Starters",
+  "basePrice": 4300,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_roasted_papad",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Roasted Papad",
+  "category": "Starters",
+  "basePrice": 3300,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_sarso_da_saag",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Sarso Da Saag",
+  "category": "Main Course",
+  "basePrice": 26200,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_lasuni_palak",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Lasuni Palak",
+  "category": "Main Course",
+  "basePrice": 26200,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_palak_paneer",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Palak Paneer",
+  "category": "Main Course",
+  "basePrice": 28100,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_sabji_mandi",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Sabji Mandi",
+  "category": "Main Course",
+  "basePrice": 28100,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_bhendi_fry_masala",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Bhendi Fry Masala",
+  "category": "Main Course",
+  "basePrice": 25700,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_mushroom_masala",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Mushroom Masala",
+  "category": "Main Course",
+  "basePrice": 27100,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_veg_kolhapuri",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Veg Kolhapuri",
+  "category": "Main Course",
+  "basePrice": 25700,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_veg_maratha",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Veg Maratha",
+  "category": "Main Course",
+  "basePrice": 27100,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_chatpati_lasuni_bhendi",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Chatpati Lasuni Bhendi",
+  "category": "Main Course",
+  "basePrice": 25200,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_veg_crispy",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Veg Crispy",
+  "category": "Chinese",
+  "basePrice": 25200,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_veg_spring_roll",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Veg Spring Roll",
+  "category": "Chinese",
+  "basePrice": 25700,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_paneer_65",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Paneer 65",
+  "category": "Chinese",
+  "basePrice": 25700,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_veg_manchurian",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Veg Manchurian",
+  "category": "Chinese",
+  "basePrice": 25700,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_paneer_chilli_dry",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Paneer Chilli Dry",
+  "category": "Chinese",
+  "basePrice": 25700,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_babycorn_chilli_dry",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Babycorn Chilli Dry",
+  "category": "Chinese",
+  "basePrice": 25700,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_hakka_noodles",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Hakka Noodles",
+  "category": "Chinese",
+  "basePrice": 25200,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_veg_fried_rice",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Veg Fried Rice",
+  "category": "Chinese",
+  "basePrice": 25200,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_chilli_garlic_noodles",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Chilli Garlic Noodles",
+  "category": "Chinese",
+  "basePrice": 26200,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_schezwan_rice",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Schezwan Rice",
+  "category": "Chinese",
+  "basePrice": 26200,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_schezwan_noodles",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Schezwan Noodles",
+  "category": "Chinese",
+  "basePrice": 26200,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_triple_schezwan_rice",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Triple Schezwan Rice",
+  "category": "Chinese",
+  "basePrice": 28600,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_mini_thali_lunch",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Mini Thali (Lunch)",
+  "category": "Mini Thali",
+  "basePrice": 14300,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_extra_veg",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Extra Veg",
+  "category": "Mini Thali",
+  "basePrice": 5700,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_extra_chapati",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Extra Chapati",
+  "category": "Mini Thali",
+  "basePrice": 1400,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_extra_bhakri",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Extra Bhakri",
+  "category": "Mini Thali",
+  "basePrice": 2900,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_half_rice",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Half Rice",
+  "category": "Mini Thali",
+  "basePrice": 5700,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_koshimbir",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Koshimbir",
+  "category": "Mini Thali",
+  "basePrice": 2400,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_cold_coffee",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Cold Coffee",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 11000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_chocolate_milkshake",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Chocolate Milkshake",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 13000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_vanilla_milkshake",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Vanilla Milkshake",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 13000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_chikoo_milkshake",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Chikoo Milkshake",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 13000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_mango_milkshake",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Mango Milkshake",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 14000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_sitaphal_milkshake",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Sitaphal Milkshake",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 14000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_dry_fruit_milkshake",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Dry Fruit Milkshake",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 16000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_mango_mastani",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Mango Mastani",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 16000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_rose_milkshake",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Rose Milkshake",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 13000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_watermelon_juice",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Watermelon Juice",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 11000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_pineapple_juice",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Pineapple Juice",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 11000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_mosambi_juice",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Mosambi Juice",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 11000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_orange_juice_seasonal",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Orange Juice (Seasonal)",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 11000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_apple_juice",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Apple Juice",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 11000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_dalim_juice",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Dalim Juice",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 14000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_fresh_lime_juice",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Fresh Lime Juice",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 4000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_fresh_lime_soda",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Fresh Lime Soda",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 5700,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_lassi",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Lassi",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 9000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_mango_lassi",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Mango Lassi",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 11000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_buttermilk",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Buttermilk",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 5000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_matta",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Matta",
+  "category": "Milkshakes, Juices & More",
+  "basePrice": 6000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_sizzling_brownie",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Sizzling Brownie",
+  "category": "Desserts",
+  "basePrice": 20500,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_fruit_salad_with_ice_cream",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Fruit Salad with Ice Cream",
+  "category": "Desserts",
+  "basePrice": 16200,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_fruit_salad",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Fruit Salad",
+  "category": "Desserts",
+  "basePrice": 11000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_gulab_jamun",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Gulab Jamun",
+  "category": "Desserts",
+  "basePrice": 10000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_shrikhand",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Shrikhand",
+  "category": "Desserts",
+  "basePrice": 12900,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_amrakhand",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Amrakhand",
+  "category": "Desserts",
+  "basePrice": 12900,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_shabree_ice_cream",
+  "restaurantId": "rest_shabree",
+  "type": "dish",
+  "name": "Ice Cream",
+  "category": "Desserts",
+  "basePrice": 8600,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_apple_pie",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Apple Pie",
+  "category": "Light Meals",
+  "basePrice": 7000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_bean_cheese_bake",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Bean & Cheese Bake",
+  "category": "Light Meals",
+  "basePrice": 11000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_bean_mac_cheese_bake",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Bean Mac Cheese Bake",
+  "category": "Light Meals",
+  "basePrice": 14000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_bean_mac_chicken_bake",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Bean Mac Chicken Bake",
+  "category": "Light Meals",
+  "basePrice": 16000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "non-veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_cauliflower_cheese_bake",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Cauliflower Cheese Bake",
+  "category": "Light Meals",
+  "basePrice": 11000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_chicken_cheese_bake",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Chicken Cheese Bake",
+  "category": "Light Meals",
+  "basePrice": 15000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "non-veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_chicken_loaf_toast",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Chicken Loaf Toast",
+  "category": "Light Meals",
+  "basePrice": 13000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "non-veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_chicken_meal",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Chicken Meal",
+  "category": "Light Meals",
+  "basePrice": 15000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "non-veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_chicken_parcel",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Chicken Parcel",
+  "category": "Light Meals",
+  "basePrice": 13000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "non-veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_chicken_pizza",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Chicken Pizza",
+  "category": "Light Meals",
+  "basePrice": 6000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "non-veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_chicken_puff",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Chicken Puff",
+  "category": "Light Meals",
+  "basePrice": 6000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "non-veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_chicken_salad",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Chicken Salad",
+  "category": "Light Meals",
+  "basePrice": 13000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "non-veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_cheese_mayo_sandwich",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Cheese Mayo Sandwich",
+  "category": "Sandwiches",
+  "basePrice": 8000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_cheese_sandwich",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Cheese Sandwich",
+  "category": "Sandwiches",
+  "basePrice": 8000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_chicken_mayo_sandwich",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Chicken Mayo Sandwich",
+  "category": "Sandwiches",
+  "basePrice": 8000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "non-veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_chicken_sandwich",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Chicken Sandwich",
+  "category": "Sandwiches",
+  "basePrice": 8000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "non-veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_chutney_sandwich",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Chutney Sandwich",
+  "category": "Sandwiches",
+  "basePrice": 5000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_egg_sandwich",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Egg Sandwich",
+  "category": "Sandwiches",
+  "basePrice": 8000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "non-veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_grilled_chicken_sandwich",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Grilled Chicken Sandwich",
+  "category": "Sandwiches",
+  "basePrice": 8000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "non-veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_grilled_paneer_sandwich",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Grilled Paneer Sandwich",
+  "category": "Sandwiches",
+  "basePrice": 8000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_grilled_tofu_sandwich",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Grilled Tofu Sandwich",
+  "category": "Sandwiches",
+  "basePrice": 8000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_grilled_wholewheat_cheese_sandwich",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Grilled Wholewheat Cheese Sandwich",
+  "category": "Sandwiches",
+  "basePrice": 9000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_grilled_wholewheat_chicken_sandwich",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Grilled Wholewheat Chicken Sandwich",
+  "category": "Sandwiches",
+  "basePrice": 9000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "non-veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_bean_burger",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Bean Burger",
+  "category": "Rolls & Burgers",
+  "basePrice": 8000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_cheese_burger",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Cheese Burger",
+  "category": "Rolls & Burgers",
+  "basePrice": 9000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_cheese_roll",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Cheese Roll",
+  "category": "Rolls & Burgers",
+  "basePrice": 9000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_chicken_burger",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Chicken Burger",
+  "category": "Rolls & Burgers",
+  "basePrice": 9000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "non-veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_almond_cookie",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Almond Cookie",
+  "category": "Desserts",
+  "basePrice": 7000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_almond_rose_scoop",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Almond Rose Scoop",
+  "category": "Desserts",
+  "basePrice": 12000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_black_currant_scoop",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Black Currant Scoop",
+  "category": "Desserts",
+  "basePrice": 12000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_black_forest_cake",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Black Forest Cake",
+  "category": "Desserts",
+  "basePrice": 25000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_black_forest_pastry",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Black Forest Pastry",
+  "category": "Desserts",
+  "basePrice": 7000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_black_forest_sundae",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Black Forest Sundae",
+  "category": "Desserts",
+  "basePrice": 15000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_blood_orange_scoop",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Blood Orange Scoop",
+  "category": "Desserts",
+  "basePrice": 12000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_blueberry_cake",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Blueberry Cake",
+  "category": "Desserts",
+  "basePrice": 30000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_blueberry_muffin",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Blueberry Muffin",
+  "category": "Desserts",
+  "basePrice": 7000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_blueberry_pastry",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Blueberry Pastry",
+  "category": "Desserts",
+  "basePrice": 9000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_blueberry_scoop",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Blueberry Scoop",
+  "category": "Desserts",
+  "basePrice": 12000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_brazilnut_biscuits",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Brazilnut Biscuits",
+  "category": "Desserts",
+  "basePrice": 8000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_apple_juice",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Apple Juice",
+  "category": "Beverages",
+  "basePrice": 9000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_berry_berry_chiller",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Berry Berry Chiller",
+  "category": "Beverages",
+  "basePrice": 9000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_black_curr_chiller",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Black Curr Chiller",
+  "category": "Beverages",
+  "basePrice": 9000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_black_currant_thick_shake",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Black Currant Thick Shake",
+  "category": "Beverages",
+  "basePrice": 10000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_blood_orange_chiller",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Blood Orange Chiller",
+  "category": "Beverages",
+  "basePrice": 9000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_butterscotch_thick_shake",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Butterscotch Thick Shake",
+  "category": "Beverages",
+  "basePrice": 10000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_choco_thick_shake",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Choco Thick Shake",
+  "category": "Beverages",
+  "basePrice": 10000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_chocolate_milk",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Chocolate Milk",
+  "category": "Beverages",
+  "basePrice": 9000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_coffee_thick_shake",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Coffee Thick Shake",
+  "category": "Beverages",
+  "basePrice": 10000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
+ },
+ {
+  "_id": "item_marzorin_cold_veg_soup",
+  "restaurantId": "rest_marzorin",
+  "type": "dish",
+  "name": "Cold Veg Soup",
+  "category": "Beverages",
+  "basePrice": 8000,
+  "currency": "INR",
+  "available": true,
+  "tags": [
+   "veg"
+  ]
  }
 ];
