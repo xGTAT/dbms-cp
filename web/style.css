@@ -139,6 +139,8 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 .btn[disabled]{opacity:.55;cursor:wait}
 .btn.sm{height:44px;font-size:15px;margin-top:0;padding:0 22px}
 .lnk{color:var(--g);font-weight:700;display:inline-flex;align-items:center;gap:6px;height:36px}
+.backl{background:#fff;padding:0 16px 0 12px;border-radius:99px;box-shadow:0 1px 5px rgba(16,35,26,.1);height:40px}
+.backl:hover{box-shadow:0 3px 10px rgba(16,35,26,.16)}
 .seg{display:flex;gap:6px;background:var(--bg);padding:5px;border-radius:99px;margin-bottom:20px}.seg button{flex:1;height:42px;border-radius:99px;font-weight:700;color:var(--mut);display:flex;gap:8px;align-items:center;justify-content:center}.seg button.on{background:var(--ink);color:#fff}
 .pay{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:6px 0 16px}.pay label{position:relative}.pay input{position:absolute;opacity:0}
 .pay span{height:64px;border-radius:18px;background:var(--bg);display:flex;gap:10px;align-items:center;justify-content:center;font-weight:700;color:var(--mut);border:1.5px solid transparent;cursor:pointer}

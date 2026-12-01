@@ -331,7 +331,7 @@ async function renderRestaurant(id) {
   state.rest = { rest, items };
   const cover = rest.image ? `<div class="cover" style="background-image:url('${h(rest.image)}')">` : `<div class="cover plain ${rest.logo ? '' : 'bare'}">${rest.logo ? `<div class="logo-tile"><img src="${h(rest.logo)}" alt="${h(rest.name)} logo"></div>` : `<span class="mk bigmk" aria-hidden="true">g.</span>`}`;
   const body = items.length ? restaurantBody(rest, items) : `<div class="empty">${icon('clock', 40)}<h2>No menu yet</h2></div>`;
-  main.innerHTML = `<div style="margin-top:18px"><a class="lnk" href="#home">${icon('back', 18)}Places</a></div>${cover}<div class="t"><h1>${h(rest.name)}</h1><div class="m"><span>${icon('pin', 16)}${h(rest.area)}</span>${(() => { const q = queueOf(rest._id); const e = etaOf(rest); if (e) return `<span title="Kitchen time plus ${e.source === 'tomtom' ? 'live traffic' : 'estimated'} ride">${icon('clock', 16)}About ${e.totalMin} min</span><span>${icon('navi', 16)}${km(e.distanceM)} away</span>${q ? `<span class="qn ${q.ahead ? 'busy' : ''}">${icon('receipt', 16)}${queueText(q)}</span>` : ''}`; return q ? `<span>${icon('clock', 16)}About ${q.etaMin} min</span><span class="qn ${q.ahead ? 'busy' : ''}">${icon('receipt', 16)}${queueText(q)}</span>` : rest.prepMinutes ? `<span>${icon('clock', 16)}${rest.prepMinutes} min</span>` : ''; })()}<span>${dietMark(dietOfR(rest))}</span></div><div class="acts">${items.length ? `<button class="btn sec sm together" id="together">${icon('users', 18)}Order together</button>` : ''}${heartBtn(rest._id, true)}${mapsBtn(rest)}</div></div></div>${rest.rating || rest.costForTwo ? `<div class="stats">${rest.rating ? `<span class="sx g">${icon('star', 16).replace('<svg ', '<svg class="fl" ')}${rest.rating.toFixed(1)}</span><span class="sx">${rest.ratingCount.toLocaleString('en-IN')} ratings on ${h(rest.ratingSource || 'magicpin')}</span>` : ''}${rest.costForTwo ? `<span class="sx">${icon('tag', 16)}${money(rest.costForTwo)} for two</span>` : ''}<span class="sx">${icon('list', 16)}${items.length} dishes</span></div>` : ''}${rest.imageCredit ? `<p class="credit">${h(rest.imageCredit)}</p>` : ''}${rest.description ? `<p class="hint" style="margin-top:14px">${h(rest.description)}</p>` : ''}${body}<div id="rvs"></div><div class="mbar" id="mbar" style="display:none"></div>`;
+  main.innerHTML = `<div style="margin:18px 0 14px">${backHtml()}</div>${cover}<div class="t"><h1>${h(rest.name)}</h1><div class="m"><span>${icon('pin', 16)}${h(rest.area)}</span>${(() => { const q = queueOf(rest._id); const e = etaOf(rest); if (e) return `<span title="Kitchen time plus ${e.source === 'tomtom' ? 'live traffic' : 'estimated'} ride">${icon('clock', 16)}About ${e.totalMin} min</span><span>${icon('navi', 16)}${km(e.distanceM)} away</span>${q ? `<span class="qn ${q.ahead ? 'busy' : ''}">${icon('receipt', 16)}${queueText(q)}</span>` : ''}`; return q ? `<span>${icon('clock', 16)}About ${q.etaMin} min</span><span class="qn ${q.ahead ? 'busy' : ''}">${icon('receipt', 16)}${queueText(q)}</span>` : rest.prepMinutes ? `<span>${icon('clock', 16)}${rest.prepMinutes} min</span>` : ''; })()}<span>${dietMark(dietOfR(rest))}</span></div><div class="acts">${items.length ? `<button class="btn sec sm together" id="together">${icon('users', 18)}Order together</button>` : ''}${heartBtn(rest._id, true)}${mapsBtn(rest)}</div></div></div>${rest.rating || rest.costForTwo ? `<div class="stats">${rest.rating ? `<span class="sx g">${icon('star', 16).replace('<svg ', '<svg class="fl" ')}${rest.rating.toFixed(1)}</span><span class="sx">${rest.ratingCount.toLocaleString('en-IN')} ratings on ${h(rest.ratingSource || 'magicpin')}</span>` : ''}${rest.costForTwo ? `<span class="sx">${icon('tag', 16)}${money(rest.costForTwo)} for two</span>` : ''}<span class="sx">${icon('list', 16)}${items.length} dishes</span></div>` : ''}${rest.imageCredit ? `<p class="credit">${h(rest.imageCredit)}</p>` : ''}${rest.description ? `<p class="hint" style="margin-top:14px">${h(rest.description)}</p>` : ''}${body}<div id="rvs"></div><div class="mbar" id="mbar" style="display:none"></div>`;
   if (!items.length) return;
   $('#together').onclick = async (ev) => {
     if (!state.user) { location.hash = `account?next=${encodeURIComponent('r/' + rest._id)}`; return; }
@@ -752,7 +752,7 @@ async function renderOrder(id) {
     const bad = o.status === 'CANCELLED';
     if (!built) {
       built = true;
-      main.innerHTML = `<h1 class="page-title"><small id="osmall"></small><span id="otitle" data-txt=""></span></h1><p class="qline big" id="oq" hidden></p><p class="qline" id="ogroup" hidden></p><div class="two"><div id="odetails"></div><div class="mapw"><div id="tmap" class="map"></div><div class="etapill" id="teta" hidden></div></div></div>`;
+      main.innerHTML = `<div style="margin:18px 0 4px">${backHtml()}</div><h1 class="page-title"><small id="osmall"></small><span id="otitle" data-txt=""></span></h1><p class="qline big" id="oq" hidden></p><p class="qline" id="ogroup" hidden></p><div class="two"><div id="odetails"></div><div class="mapw"><div id="tmap" class="map"></div><div class="etapill" id="teta" hidden></div></div></div>`;
       mm = await mountTrackMap($('#tmap'), o);
       renderDetails(o);
     }
@@ -976,10 +976,20 @@ async function renderGroup(code) {
 }
 
 /* ---------- router ---------- */
+const scrollMem = new Map();
+let lastPage = null;
+const backLabels = { home: 'Places', orders: 'Orders', cart: 'Cart', checkout: 'Checkout', account: 'Account', settings: 'Settings', business: 'For restaurants', 'business/dashboard': 'My restaurant' };
+function backHtml() {
+  const cur = location.hash.slice(1) || 'home';
+  const to = lastPage && lastPage !== cur ? lastPage : 'home';
+  const label = backLabels[to] || (to.startsWith('r/') ? 'Restaurant' : to.startsWith('order/') ? 'Order' : 'Places');
+  return `<a class="lnk backl" href="#${h(to)}">${icon('back', 18)}${label}</a>`;
+}
 async function route() {
   clearInterval(liveTimer);
   clearInterval(state.poller);
   const raw = location.hash.slice(1) || 'home', parts = raw.split('?')[0].split('/'), page = parts[0];
+  if (route.prev && route.prev !== raw) { scrollMem.set(route.prev, scrollY); lastPage = route.prev; }
   const key = { home: 'home', r: 'home', orders: 'orders', order: 'orders', account: 'account', settings: 'account', business: parts[1] === 'dashboard' ? 'dashboard' : 'business', cart: 'cart', checkout: 'cart', g: 'home' }[page] || 'home';
   shell(key);
   if (modal.open) modal.close();
@@ -997,7 +1007,8 @@ async function route() {
   } catch (err) {
     main.innerHTML = `<div class="empty">${icon('clock', 44)}<h2>${h(err.message)}</h2><a class="btn" href="#home">${icon('pin', 18)}Places</a></div>`;
   }
-  scrollTo({ top: 0, behavior: 'instant' });
+  scrollTo({ top: scrollMem.get(raw) ?? 0, behavior: 'instant' });
+  route.prev = raw;
   reveal(main);
 }
 addEventListener('hashchange', route);
