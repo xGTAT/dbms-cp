@@ -196,6 +196,12 @@ function renderResults() {
   reveal(main);
 }
 async function renderHome() {
+  // The listing is cached from app boot; refresh it so newly created (or
+  // moved) restaurants show up without a full page reload.
+  api('/restaurants').then((d) => {
+    const fresh = d.restaurants || [];
+    if (JSON.stringify(fresh.map((r) => [r._id, r.itemCount, r.lat, r.lng])) !== JSON.stringify((state.restaurants || []).map((r) => [r._id, r.itemCount, r.lat, r.lng]))) { state.restaurants = fresh; if ($('#places')) renderResults(); }
+  }).catch(() => {});
   await Promise.all([loadQueues(), loadEtas()]);
   const cr = cartRest();
   main.innerHTML = `<div class="hero-glow"></div><section class="hero"><div class="hero-copy"><h1 class="big sm">Hungry? <em>Start here.</em></h1><div class="crave-h">What are you craving?</div><div class="crave" role="group" aria-label="Cravings">${CRAVE.map(([l, c, img]) => `<button class="cv" data-sg="${c}"><span class="cvi" style="background-image:url('${h(img)}')"></span><b>${l}</b><small>${catCount(c)} ${catCount(c) === 1 ? 'place' : 'places'}</small></button>`).join('')}</div></div><div class="rcslot" id="rcslot">${receiptHtml({ lines: state.cart, total: cartTotal(), stage: 'CONFIRMED', head: cr ? cr.name.toUpperCase() : 'YOUR ORDER' })}</div></section>
@@ -396,7 +402,7 @@ async function showPin(form) {
   const { lat, lng } = form.elements;
   const point = () => ({ lat: Number(lat.value), lng: Number(lng.value) });
   box.hidden = false;
-  if (box._picker) { box._picker.mk.setLngLat([point().lng, point().lat]); box._picker.map.jumpTo({ center: [point().lng, point().lat] }); return; }
+  if (box._picker) { box._picker.set(point()); box._picker.map.jumpTo({ center: [point().lng, point().lat] }); return; }
   const holder = $('#mapc', box) || box;
   const m = await osmMap(holder, point(), 15, () => staticMapFallback(box, point()));
   if (!m || !document.contains(box)) { if (!box._picker) staticMapFallback(box, point()); return; }
@@ -619,8 +625,14 @@ const lineNav = (coords) => {
    only a straight estimate is available), pins are ring dots, and the ETA comes from
    live traffic. */
 async function mountTrackMap(el, o) {
-  const rest = state.restaurants.find((r) => r._id === o.restaurantId);
-  const from = rest && Number.isFinite(rest.lat) && Number.isFinite(rest.lng) ? { lat: rest.lat, lng: rest.lng } : null;
+  // The order's recorded pickup is the truth for where this order is cooked;
+  // the boot-cached restaurant list can hold a stale location after the owner
+  // moves the pin, so never use it for the route origin.
+  let from = o.pickup && Number.isFinite(o.pickup.lat) && Number.isFinite(o.pickup.lng) ? { lat: o.pickup.lat, lng: o.pickup.lng } : null;
+  if (!from) {
+    const rest = await api(`/restaurants/${encodeURIComponent(o.restaurantId)}`).then((d) => d.restaurant).catch(() => state.restaurants.find((r) => r._id === o.restaurantId));
+    from = rest && Number.isFinite(rest.lat) && Number.isFinite(rest.lng) ? { lat: rest.lat, lng: rest.lng } : null;
+  }
   el.hidden = false; el.innerHTML = '';
   const m = await osmMap(el, from || o.address, 14, () => staticMapFallback(el, o.address));
   if (!m) { staticMapFallback(el, o.address); return null; }
@@ -715,12 +727,12 @@ async function renderOrder(id) {
     if (o.stage === 'OUT_FOR_DELIVERY' && Number.isFinite(o.driver?.lat)) {
       try {
         const e = await api(`/geo/route?fromLat=${o.driver.lat}&fromLng=${o.driver.lng}&toLat=${o.address.lat}&toLng=${o.address.lng}`);
-        pill(`${icon('bike', 16)}<span><b>${h(o.driver.name || 'Your partner')}</b> · about ${e.driveMin} min away${e.source === 'tomtom' ? ' · live traffic' : ''}</span>`);
+        pill(`${icon('bike', 16)}<span><b>${h(o.driver.name || 'Your partner')}</b> · about ${e.driveMin} min away</span>`);
       } catch { /* keep the last estimate */ }
     } else {
       try {
         const e = await api(`/eta?restaurantId=${encodeURIComponent(o.restaurantId)}&lat=${o.address.lat}&lng=${o.address.lng}`);
-        pill(`${icon('clock', 16)}<span>Arriving in about <b>${e.totalMin} min</b> · ${km(e.distanceM)}${e.source === 'tomtom' ? ' · live traffic' : ''}</span>`);
+        pill(`${icon('clock', 16)}<span>Arriving in about <b>${e.totalMin} min</b> · ${km(e.distanceM)}</span>`);
       } catch { /* keep the last estimate */ }
     }
   };
@@ -761,7 +773,7 @@ async function renderOrder(id) {
 }
 
 /* ---------- restaurants: register + dashboard ---------- */
-const uploader = (name, label, ic, value, logo) => `<div class="upl" data-up="${name}"><div class="pv ${logo ? 'logo' : ''}" style="${value ? `background-image:url('${h(value)}')` : ''}">${value ? '' : icon(ic, 26)}</div><label class="btn sec" tabindex="0" for="f-${name}">${icon('upload', 18)}${label}</label><input id="f-${name}" type="file" accept="image/jpeg,image/png,image/webp"><input type="hidden" name="${name}" value="${h(value || '')}"></div>`;
+const uploader = (name, label, ic, value, logo) => `<div class="upl" data-up="${name}"><div class="pv ${logo ? 'logo' : ''}" style="${value ? `background-image:url('${h(value)}')` : ''}">${value ? '' : icon(ic, 26)}</div><label class="btn sec" tabindex="0" for="f-${name}">${icon('upload', 18)}${label}</label><input id="f-${name}" type="file" accept="image/*"><input type="hidden" name="${name}" value="${h(value || '')}"></div>`;
 function bindUploads(root) {
   $$('.upl', root).forEach((u) => {
     const file = $('input[type=file]', u), hid = $('input[type=hidden]', u), pv = $('.pv', u);

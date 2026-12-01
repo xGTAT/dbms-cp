@@ -96,8 +96,17 @@ export function reveal(root = document) {
 /** Downscale a chosen image to a JPEG data URL under ~300 KB. */
 export function readImage(file, maxSide = 1100) {
   return new Promise((resolve, reject) => {
-    if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type)) return reject(new Error('Choose a JPEG, PNG or WebP image.'));
-    const url = URL.createObjectURL(file), img = new Image();
+    if (!file) return reject(new Error('Choose an image file.'));
+    // Accept anything the browser can decode (converted to JPEG below); some
+    // Windows files carry an empty or odd MIME type, so fall back to extension.
+    const okType = /^image\//.test(file.type || '') || /\.(jpe?g|jfif|pjpeg|pjp|png|webp|gif|avif|bmp)$/i.test(file.name || '');
+    if (!okType) return reject(new Error('Choose an image file: JPEG, PNG or WebP work best.'));
+    // Load via FileReader data URL: the site's Content-Security-Policy allows
+    // data: images but not blob: object URLs, which silently blocked uploads.
+    const rd = new FileReader();
+    rd.onerror = () => reject(new Error('That image could not be read.'));
+    rd.onload = () => {
+    const img = new Image();
     img.onload = () => {
       let side = maxSide, q = 0.85, out = '';
       for (let i = 0; i < 8; i++) {
@@ -109,10 +118,11 @@ export function readImage(file, maxSide = 1100) {
         if (out.length < 300000) break;
         q -= 0.1; side = Math.round(side * 0.82);
       }
-      URL.revokeObjectURL(url);
       out.length < 410000 ? resolve(out) : reject(new Error('That image is too large. Try a smaller one.'));
     };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That image could not be read.')); };
-    img.src = url;
+    img.onerror = () => reject(new Error('That image format is not supported here. Save it as JPEG or PNG and try again.'));
+    img.src = String(rd.result);
+    };
+    rd.readAsDataURL(file);
   });
 }

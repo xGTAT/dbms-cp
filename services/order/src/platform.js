@@ -78,7 +78,7 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
         if (d) { const location = await store.get('location',checkout.orderId); driver = { name:d.name, ...(location && Date.now()-location.at<120000 ? {lat:location.lat,lng:location.lng,locationAt:location.at} : {}) }; }
       } catch { /* map remains unavailable, never substitute a position */ }
     }
-    return { ...checkout, status:order.status, stage:order.status==='CONFIRMED' ? (fulfillment?.stage || 'CONFIRMED') : order.status, failureReason:order.failure_reason, driver, events:fulfillment?.events || [], payment:await paymentView(checkout,order) };
+    return { ...checkout, status:order.status, stage:order.status==='CONFIRMED' ? (fulfillment?.stage || 'CONFIRMED') : order.status, failureReason:order.failure_reason, pickup:order.pickup||null, driver, events:fulfillment?.events || [], payment:await paymentView(checkout,order) };
   }
   app.addHook('onRequest',async (req,reply)=>{
     reply.header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; child-src blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
