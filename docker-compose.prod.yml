@@ -109,6 +109,7 @@ services:
       PAYMENT_URL: http://payment:3002
       DISPATCH_URL: http://dispatch:3003
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      TOMTOM_API_KEY: ${TOMTOM_API_KEY:-}
       KITCHEN_NAME: ${KITCHEN_NAME:-Gather Kitchen}
       DELIVERY_RADIUS_M: ${DELIVERY_RADIUS_M:-10000}
       DEV_TOGGLES: "0"
