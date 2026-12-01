@@ -531,7 +531,7 @@ function renderCheckout() {
   const etaPill = async () => {
     const el = $('#reta'); if (!el) return;
     const a = selAddr(); if (!a) { el.hidden = true; el.innerHTML = ''; return; }
-    try { const e = await api(`/eta?restaurantId=${encodeURIComponent(cr.id)}&lat=${a.lat}&lng=${a.lng}`); if ($('#reta')) { el.hidden = false; el.innerHTML = `${icon('clock', 13)}<span>Delivery in <b>${e.totalMin} ${e.totalMin === 1 ? 'minute' : 'minutes'}</b></span>`; } } catch { el.hidden = true; el.innerHTML = ''; }
+    try { const e = await api(`/eta?restaurantId=${encodeURIComponent(cr.id)}&lat=${a.lat}&lng=${a.lng}`); if ($('#reta')) { el.hidden = false; el.innerHTML = `${icon('clock', 15)}<span><b>${e.totalMin} min</b></span>`; } } catch { el.hidden = true; el.innerHTML = ''; }
   };
   const queueSec = (q) => !q ? '' : q.ahead === 0
     ? `<div class="qsec ok">${icon('flame', 20)}<div><b>No wait at the kitchen</b><small>Food ready in about ${q.etaMin} min once you order</small></div></div>`

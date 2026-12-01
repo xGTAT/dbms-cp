@@ -1,6 +1,6 @@
 const main=document.querySelector('main');
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n/100);
+const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:n%100?2:0,maximumFractionDigits:n%100?2:0}).format(n/100);
 const next={CONFIRMED:['PREPARING','Start preparing'],PREPARING:['READY','Ready for pickup'],READY:['OUT_FOR_DELIVERY','Start delivery'],OUT_FOR_DELIVERY:['DELIVERED','Complete delivery']};
 const PREFS={leave_door:'Leave at the door',no_bell:"Don't ring the doorbell",leave_guard:'Leave with the guard',hand_over:'Hand it to me',call_arrival:'Call when you arrive',no_call:"Don't call me",no_cutlery:'No cutlery'};
 const prefLine=o=>{const d=(o.prefs&&o.prefs.delivery||[]).filter(x=>PREFS[x]);return d.length||(o.prefs&&o.prefs.note)?`<p class="prefline">${d.map(x=>`<span class="tag wait">${e(PREFS[x])}</span>`).join('')}${o.prefs.note?`<span class="tag wait">${e(o.prefs.note)}</span>`:''}</p>`:'';};
