@@ -6,6 +6,19 @@ export const when = (s) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', mo
 export const read = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
 
 const P = {
+  pause: '<path d="M9 5v14M15 5v14"/>',
+  play: '<path d="M8 5v14l11-7L8 5Z"/>',
+  fort: '<path d="M3 21V9h3v2h2V9h3v2h2V9h3v2h2V9h3v12H3Z"/><path d="M10 21v-5a2 2 0 0 1 4 0v5"/>',
+  tree: '<path d="M12 21v-6"/><path d="M12 15c-4 0-6-2.500-6-5.500 0-2 1.500-3.500 3-3.800C9.500 4 10.800 3 12 3s2.500 1 3 2.700c1.500.3 3 1.800 3 3.800 0 3-2 5.500-6 5.500Z"/>',
+  hill: '<path d="M2 20 9 7l4 7 3-4 6 10H2Z"/><path d="M9 7l1.500 2.500"/>',
+  tower: '<rect x="6" y="3" width="12" height="18" rx="1"/><path d="M10 7h1M13 7h1M10 11h1M13 11h1M10 15h1M13 15h1M3 21h18"/>',
+  cap: '<path d="M2 9l10-5 10 5-10 5L2 9Z"/><path d="M6 11.500V16c0 1.500 3 3 6 3s6-1.500 6-3v-4.500M22 9v6"/>',
+  road: '<path d="M8 3 5 21M16 3l3 18M12 4v3M12 10v4M12 17v3"/>',
+  temple: '<path d="M12 3c2 2 3 4 3 6H9c0-2 1-4 3-6Z"/><path d="M5 21V12h14v9M3 21h18M10 21v-4h4v4"/>',
+  heart: '<path d="M12 20s-8-5-8-11a4.500 4.500 0 0 1 8-2.800A4.500 4.500 0 0 1 20 9c0 6-8 11-8 11Z"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.900 4.900l2.100 2.100M17 17l2.100 2.100M4.900 19.100 7 17M17 7l2.100-2.100"/>',
+  navi: '<path d="M4 11 20 4l-7 16-2-7-7-2Z"/>',
+  hosp: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>',
   leaf: '<path d="M5 19c0-9 5-14 14-14 0 9-5 14-14 14Z"/><path d="M5 19 13 11"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   pin: '<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
@@ -62,9 +75,9 @@ export async function api(path, options = {}) {
   return d;
 }
 
-export function toast(text) {
+export function toast(text, kind) {
   const t = $('#toast');
-  t.textContent = text; t.classList.add('show');
+  t.textContent = text; t.classList.toggle('bad', kind === 'bad'); t.classList.add('show');
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => t.classList.remove('show'), 3000);
 }
