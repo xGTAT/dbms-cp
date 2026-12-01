@@ -164,7 +164,7 @@ function toggleAccMenu() {
     addEventListener('keydown', (ev) => { if (ev.key === 'Escape') menu.classList.remove('open'); });
   }
   const item = (href, ic, label) => `<a class="am-item" role="menuitem" href="${href}">${icon(ic, 20)}<span>${label}</span></a>`;
-  menu.innerHTML = `<div class="am-sec"><div class="am-lab">Activity</div>${item('#orders', 'receipt', 'My orders')}${item('#favorites', 'heart', 'My favorites')}</div>`
+  menu.innerHTML = `<div class="am-sec"><div class="am-lab">Activity</div>${item('#favorites', 'heart', 'My favorites')}</div>`
     + `<div class="am-sep"></div><div class="am-sec"><div class="am-lab">Addresses</div>${item('#account', 'pin', 'Saved addresses')}</div>`
     + `<div class="am-sep"></div><div class="am-sec"><div class="am-lab">Account</div>${item('#settings', 'gear', 'Settings')}<button type="button" class="am-item danger" role="menuitem" id="am-out">${icon('logout', 20)}<span>Sign out</span></button></div>`;
   const r = $('#accbtn').getBoundingClientRect();
@@ -665,6 +665,13 @@ async function renderOrders() {
   const gl = gr.groups.filter((g) => g.status !== 'PLACED');
   main.innerHTML = `<h1 class="page-title">Orders</h1>${gl.length ? `<div class="sech" style="font-size:22px">${icon('users', 24)}Group orders</div><div class="olist" style="margin-bottom:26px">${gl.map((g) => `<div class="o rv"><div><span class="statebar live">${g.status === 'LOCKED' ? 'Waiting for payments' : 'Open'}</span><b>${h(g.restaurantName)}</b><small>Hosted by ${h(g.hostName)} · ${g.memberCount} ${g.memberCount === 1 ? 'person' : 'people'}</small></div><a class="btn sm sec" href="#g/${h(g.code)}" aria-label="Open group order">${icon('arrow', 18)}</a></div>`).join('')}</div>` : ''}<div class="olist">${orders.length ? orders.map((o) => orderCardHtml(o)).join('') : `<div class="empty">${icon('receipt', 44)}<h2>No orders yet</h2><a class="btn" href="#home">${icon('pin', 18)}Places</a></div>`}</div>`;
   $$('[data-rvw]').forEach((b) => b.onclick = () => { const o = orders.find((x) => x.orderId === b.dataset.rvw); if (!o) return; openModal(reviewFormHtml(o, state.reviews?.[o.orderId])); bindReview(modalBody, o.orderId, () => { modal.close(); renderOrders(); }); });
+  $$('[data-reord]').forEach((b) => b.onclick = () => {
+    const o = orders.find((x) => x.orderId === b.dataset.reord); if (!o) return;
+    guardRestaurant({ _id: o.restaurantId, name: o.restaurantName }, () => {
+      state.cart = o.items.map((i) => { const iid = i.itemId || i._id || i.id; const mods = i.modifiers || []; return { signature: JSON.stringify({ itemId: iid, modifiers: mods }), itemId: iid, name: i.name, restaurantId: o.restaurantId, restaurantName: o.restaurantName, modifiers: mods, qty: i.qty || 1, unitMinor: i.unitMinor ?? i.priceMinor ?? i.price ?? 0, veg: i.veg !== false }; });
+      persist(); toast('Your order is in the cart'); location.hash = 'cart';
+    });
+  });
   $$('[data-rvdel]').forEach((b) => b.onclick = async () => {
     if (!b.dataset.arm) { b.dataset.arm = '1'; b.innerHTML = `${icon('trash', 14)}Tap again to delete`; setTimeout(() => { if (b.isConnected) { delete b.dataset.arm; b.innerHTML = `${icon('trash', 14)}Delete review`; } }, 3000); return; }
     b.disabled = true;
@@ -674,12 +681,26 @@ async function renderOrders() {
 }
 const restOf = (o) => state.restaurants.find((r) => r._id === o.restaurantId);
 const thumbFor = (o) => { const r = restOf(o); if (r?.image) return `<div class="oth" style="background-image:url('${h(r.image)}')" role="img" aria-label="${h(o.restaurantName || 'Restaurant')}"></div>`; if (r?.logo) return `<div class="oth lg"><img src="${h(r.logo)}" alt="" loading="lazy"></div>`; return `<div class="oth lt" aria-hidden="true">${h((o.restaurantName || 'g').trim()[0].toUpperCase())}</div>`; };
+function fmtOrderWhen(ts) {
+  const d = new Date(ts); const now = new Date();
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return `Today, ${time}`;
+  if (now - d < 6 * 864e5) return `${d.toLocaleDateString('en-US', { weekday: 'long' })}, ${time}`;
+  return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time}`;
+}
+const orderNum = (o) => String(o.orderId || '').replace(/-/g, '').slice(0, 4).toUpperCase();
+
 function orderCardHtml(o) {
   const rv = state.reviews?.[o.orderId];
-  const meta = `<b>${h(o.restaurantName || 'Gather Kitchen')}</b><small>${h(o.items.map((i) => `${i.qty} × ${i.name}`).join(', '))}</small><br><small>${when(o.createdAt)} · ${money(o.totalMinor)}</small>`;
-  const rvBlock = o.stage === 'DELIVERED' && rv ? `<div class="orv"><div class="orvh"><span class="orvl">Your review</span>${starsRow(rv.rating, 16)}</div>${rv.text ? `<p>${h(rv.text)}</p>` : ''}<div class="orva"><button class="btn sm sec" data-rvw="${o.orderId}">${icon('edit', 14)}Update review</button><button class="btn sm sec rvdel" data-rvdel="${o.orderId}">${icon('trash', 14)}Delete review</button></div></div>` : '';
-  const acts = `<div class="acts2"><span class="statebar ${o.status === 'CANCELLED' ? 'bad' : o.stage === 'DELIVERED' ? '' : 'live'}">${h(stageLabel[o.stage] || o.stage)}</span>${o.stage === 'DELIVERED' && !rv ? `<button class="btn sm sec" data-rvw="${o.orderId}">${icon('star', 16)}Write a review</button>` : ''}<a class="btn sm sec" href="#order/${o.orderId}" aria-label="Open order">${icon('arrow', 18)}</a></div>`;
-  return `<div class="o rv">${thumbFor(o)}<div class="ob">${meta}${rvBlock}</div>${acts}</div>`;
+  const cancelled = o.status === 'CANCELLED' || o.stage === 'CANCELLED';
+  const delivered = o.stage === 'DELIVERED';
+  const pill = `<span class="statebar ${cancelled ? 'bad' : delivered ? '' : 'live'}">${delivered ? icon('check', 14) : cancelled ? '' : icon('bike', 14)}${h(delivered ? 'Delivered' : cancelled ? 'Cancelled' : o.stage === 'OUT_FOR_DELIVERY' ? 'On its way' : stageLabel[o.stage] || o.stage)}</span>`;
+  const meta = `<a class="onm" href="#order/${o.orderId}">${h(o.restaurantName || 'Gather Kitchen')}</a><div class="ometa">Order #${orderNum(o)} · ${fmtOrderWhen(o.createdAt)} · ${money(o.totalMinor)}</div><div class="oitems">${h(o.items.map((i) => `${i.qty}x ${i.name}`).join(' · '))}</div>`;
+  const rvBlock = delivered && rv ? `<div class="orv"><div class="orvh"><span class="orvl">Your review</span>${starsRow(rv.rating, 16)}</div>${rv.text ? `<p class="orvq">"${h(rv.text)}"</p>` : ''}<div class="oacts"><button class="btn sm sec" data-rvw="${o.orderId}">${icon('edit', 14)}Update review</button><button class="btn sm warn" data-rvdel="${o.orderId}">${icon('trash', 14)}Delete review</button></div></div>` : '';
+  let acts = '';
+  if (delivered && !rv) acts = `<div class="oacts"><button class="btn sm sec" data-rvw="${o.orderId}">${icon('star', 16)}Write a review</button><button class="btn sm sec" data-reord="${o.orderId}">Reorder</button></div>`;
+  else if (!delivered && !cancelled) acts = `<div class="oacts"><a class="btn sm" href="#order/${o.orderId}">${icon('navi', 16)}Track order</a><a class="btn sm sec" href="${o.driver?.phone ? `tel:${h(o.driver.phone)}` : `#order/${o.orderId}`}">${icon('bell', 16)}Contact rider</a></div>`;
+  return `<div class="o rv oc">${thumbFor(o)}<div class="ob">${meta}${rvBlock}${acts}</div>${pill}</div>`;
 }
 function renderFavorites() {
   if (!state.user) { location.hash = 'account?next=favorites'; return; }
@@ -1189,8 +1210,7 @@ async function route() {
     route.prev = raw;
     reveal(main);
   };
-  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) await document.startViewTransition(go).updateCallbackDone;
-  else await go();
+  await go();
 }
 addEventListener('hashchange', route);
 addEventListener('storage', (ev) => { if (ev.key === 'gather-cart') { state.cart = read('gather-cart', []); persist(); } if (ev.key === 'gather-logout') { state.user = null; route(); } });

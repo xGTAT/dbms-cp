@@ -165,7 +165,7 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 .statebar.bad{background:#fde4e0;color:#b3261e}
 .statebar.live{background:rgba(229,65,45,.12);color:var(--red)}
 .olist .o{display:flex;gap:16px;align-items:center;background:#fff;border-radius:22px;padding:18px 20px;margin-bottom:12px;box-shadow:3px 8px 22px rgba(16,35,26,.06)}
-.olist .o>div:first-child:not(.oth){flex:1;min-width:0}.olist .o b{display:block;font-size:17px;margin:6px 0 4px}.olist .o small{color:var(--mut)}
+.olist .o>div:first-child:not(.oth):not(.oc>.oth){flex:1;min-width:0}.olist .o b{display:block;font-size:17px;margin:6px 0 4px}.olist .o small{color:var(--mut)}
 dialog{margin:auto;border:0;border-radius:28px;background:#fff;color:var(--ink);width:min(520px,calc(100vw - 28px));padding:28px;max-height:90dvh;overflow:auto;box-shadow:0 30px 80px rgba(16,35,26,.3);font-family:inherit}
 dialog::backdrop{background:rgba(16,35,26,.45);backdrop-filter:blur(4px)}
 dialog h2{font-size:26px;letter-spacing:-.04em;margin:0 40px 14px 0}
@@ -374,7 +374,10 @@ h3.sub{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.
 .credits p{padding:0 0 14px}
 
 /* ---------- saved addresses + location menu ---------- */
-#locmenu{position:fixed;z-index:60;min-width:320px;max-width:380px;background:#fff;border-radius:22px;box-shadow:0 18px 50px rgba(16,35,26,.22);padding:8px;display:none;max-height:70vh;overflow:auto}
+#locmenu{position:fixed;z-index:60;min-width:320px;max-width:380px;background:#fff;border-radius:22px;box-shadow:0 18px 50px rgba(16,35,26,.22);padding:8px;display:none;max-height:70vh;overflow:auto;transform-origin:top right}
+#locmenu.open{display:block;animation:menupop .26s cubic-bezier(.2,1.25,.35,1)}
+@keyframes menupop{from{opacity:0;transform:translateY(-8px) scale(.94)}}
+@media(prefers-reduced-motion:reduce){#locmenu.open{animation:none}}
 #locmenu.open{display:block}
 .lm-head{display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em;padding:10px 14px 6px}
 .lm-item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 14px;border-radius:16px;color:var(--ink);transition:background .15s}
@@ -465,12 +468,6 @@ h3.sub{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.
 .orv p{margin:6px 0 0;font-size:14.5px}
 .orva{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
 .orva .btn{margin-top:0}
-/* view transitions */
-::view-transition-old(root){animation:vto .16s ease both}
-::view-transition-new(root){animation:vtn .24s cubic-bezier(.2,.8,.3,1) both}
-@keyframes vto{to{opacity:0;transform:translateY(-8px)}}
-@keyframes vtn{from{opacity:0;transform:translateY(12px)}}
-@media(prefers-reduced-motion:reduce){::view-transition-old(root),::view-transition-new(root){animation:none}}
 /* motion principles: squash presses, springs, arcs, hit areas */
 .addb:active{transform:scale(.93)}
 .payc:active,.pfc:active,.acard.pick:active,.cv:active{transform:scale(.97)}
@@ -483,8 +480,27 @@ h3.sub{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.
 .ib::after,.favb::after{content:"";position:absolute;inset:-6px}
 .step button{position:relative}
 .step button::after{content:"";position:absolute;inset:-6px}
+.pfar{position:relative}
 .pfar::after{content:"";position:absolute;inset:-6px}
 .flydot{position:fixed;z-index:120;width:14px;height:14px;border-radius:50%;background:var(--g);box-shadow:0 4px 12px rgba(31,107,70,.4);pointer-events:none;margin:-7px 0 0 -7px}
 @keyframes cartpop{0%{transform:scale(1)}35%{transform:scale(1.12)}70%{transform:scale(.96)}100%{transform:scale(1)}}
 #cart-button.pop{animation:cartpop .45s cubic-bezier(.3,1.4,.4,1)}
 @media(prefers-reduced-motion:reduce){#cart-button.pop{animation:none}}
+
+/* orders page: mock layout */
+.oc{align-items:flex-start}
+.oc>.oth{width:104px;height:104px;border-radius:18px;flex:none}
+.oc>.oth.lt{font-size:40px}
+.oc .ob{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.oc .onm{font-size:26px;font-weight:800;letter-spacing:-.03em;color:var(--ink);text-decoration:none;line-height:1.1}
+.oc .onm:hover{text-decoration:underline}
+.oc .ometa{color:var(--mut);font-size:14px;font-weight:600}
+.oc .oitems{font-size:15.5px;font-weight:600;color:var(--ink)}
+.oc>.statebar{margin-left:auto;flex:none;align-self:flex-start}
+.oc .orv{margin-top:10px}
+.orvq{font-style:normal;color:var(--ink)}
+.oacts{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+.oacts .btn{margin-top:0}
+.btn.warn{background:#fde4e0;color:#b3261e}
+.btn.warn:hover{filter:brightness(.97)}
+@media(max-width:640px){.oc>.oth{width:72px;height:72px}.oc>.oth.lt{font-size:28px}.oc .onm{font-size:21px}}
