@@ -8,13 +8,17 @@
  */
 import { createOrchestrator } from '@dbms-cp/saga-core';
 
+// 5% GST on the food subtotal; the charged amount must match the checkout total.
+const GST_RATE = 0.05;
+const withGst = (n) => n + Math.round(n * GST_RATE);
+
 export function buildSteps({ clients, order, captureBeforeAssign = false }) {
   const ctx = { amountMinor: null };
   const reserve = {
     name: 'RESERVE_STOCK', kind: 'compensable', state: 'STOCK_RESERVED',
     run: async () => {
       const r = await clients.menu.reserve(order.orderId, order.items);
-      ctx.amountMinor = r.totalMinor;
+      ctx.amountMinor = withGst(r.totalMinor);
       return r;
     },
     compensate: () => clients.menu.release(order.orderId),
@@ -103,7 +107,7 @@ export function createOrderSaga({ repo, clients, logger = () => {}, log = null }
     const savedSaga = await repo.getSaga(orderId);
     if (savedSaga?.state !== 'COMPENSATING' && savedSaga?.state !== 'CANCELLED') {
       const priced = await clients.menu.reserve(orderId, order.items);
-      ctx.amountMinor = priced.totalMinor;
+      ctx.amountMinor = withGst(priced.totalMinor);
     }
     const result = await orchestrator.resume(orderId, steps, {});
     if (result.outcome === 'COMPLETED') await repo.setOrderStatus(orderId, 'CONFIRMED', null, ctx.amountMinor);

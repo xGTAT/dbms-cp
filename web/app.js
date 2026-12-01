@@ -114,6 +114,7 @@ async function loadReviewsFor(id) {
 /* ---------- cart ---------- */
 const cartCount = () => state.cart.reduce((n, l) => n + l.qty, 0);
 const cartTotal = () => state.cart.reduce((n, l) => n + l.qty * l.unitMinor, 0);
+const gstOf = (n) => Math.round(n * 0.05);
 const cartRest = () => state.cart[0] ? { id: state.cart[0].restaurantId, name: state.cart[0].restaurantName } : null;
 function persist() {
   localStorage.setItem('gather-cart', JSON.stringify(state.cart));
@@ -205,8 +206,8 @@ function railHtml(stage) {
   const idx = STAGES.findIndex((s) => s[0] === stage);
   return `<div class="rail">${STAGES.map(([s, ic], i) => `${i ? `<s class="${i <= idx ? 'd' : ''}"></s>` : ''}<div class="st"><b class="${i < idx ? 'd' : i === idx ? 'c' : ''}">${icon(i < idx ? 'check' : ic, 16)}</b><em>${stageLabel[s]}</em></div>`).join('')}</div>`;
 }
-function receiptHtml({ lines, total, stage, flat = false, head, rail = true, extra = '' }) {
-  return `<div class="rc ${flat ? 'flat' : ''}"><div class="h"><span>${icon('receipt', 16)} ${h(head || 'RECEIPT')}</span></div>${lines.length ? lines.map((l) => `<div class="r"><span>${l.veg === undefined ? '' : vegMark(l.veg)}${l.qty} × ${h(l.name)}</span><b>${money(l.qty * l.unitMinor)}</b></div>`).join('') : `<div class="r" style="justify-content:center;color:var(--mut);padding:26px 0">${icon('bag', 26)}</div>`}<div class="tot"><span>Total</span><span>${money(total)}</span></div>${extra}${rail ? railHtml(stage) : ''}</div>`;
+function receiptHtml({ lines, total, stage, flat = false, head, rail = true, extra = '', eta = false, tax = null }) {
+  return `<div class="rc ${flat ? 'flat' : ''}"><div class="h"><span>${icon('receipt', 16)} ${h(head || 'RECEIPT')}</span>${eta ? '<span id="reta" class="heta" hidden></span>' : ''}</div>${lines.length ? lines.map((l) => `<div class="r"><span>${l.veg === undefined ? '' : vegMark(l.veg)}${l.qty} × ${h(l.name)}</span><b>${money(l.qty * l.unitMinor)}</b></div>`).join('') : `<div class="r" style="justify-content:center;color:var(--mut);padding:26px 0">${icon('bag', 26)}</div>`}${tax != null ? `<div class="r gst"><span>GST</span><b>${money(tax)}</b></div>` : ''}<div class="tot"><span>Total</span><span>${money(total)}</span></div>${extra}${rail ? railHtml(stage) : ''}</div>`;
 }
 
 /* ---------- kitchen queue ---------- */
@@ -266,7 +267,7 @@ async function renderHome() {
   }).catch(() => {});
   await Promise.all([loadQueues(), loadEtas()]);
   const cr = cartRest();
-  main.innerHTML = `<div class="hero-glow"></div><section class="hero"><div class="hero-copy"><h1 class="big sm">Hungry? <em>Start here.</em></h1><div class="crave-h">What are you craving?</div><div class="crave" role="group" aria-label="Cravings">${CRAVE.map(([l, c, img]) => `<button class="cv" data-sg="${c}"><span class="cvi" style="background-image:url('${h(img)}')"></span><b>${l}</b><small>${catCount(c)} ${catCount(c) === 1 ? 'place' : 'places'}</small></button>`).join('')}</div></div><div class="rcslot" id="rcslot">${receiptHtml({ lines: state.cart, total: cartTotal(), stage: 'CONFIRMED', head: cr ? cr.name.toUpperCase() : 'YOUR ORDER' })}</div></section>
+  main.innerHTML = `<div class="hero-glow"></div><section class="hero"><div class="hero-copy"><h1 class="big sm">Hungry? <em>Start here.</em></h1><div class="crave-h">What are you craving?</div><div class="crave" role="group" aria-label="Cravings">${CRAVE.map(([l, c, img]) => `<button class="cv" data-sg="${c}"><span class="cvi" style="background-image:url('${h(img)}')"></span><b>${l}</b><small>${catCount(c)} ${catCount(c) === 1 ? 'place' : 'places'}</small></button>`).join('')}</div></div><div class="rcslot" id="rcslot">${receiptHtml({ lines: state.cart, total: cartTotal() + gstOf(cartTotal()), tax: state.cart.length ? gstOf(cartTotal()) : null, stage: 'CONFIRMED', head: cr ? cr.name.toUpperCase() : 'YOUR ORDER' })}</div></section>
   <div class="filters" id="filters"><div class="dd" id="dd"><button class="chip ddb ${state.filter.cat === 'All' ? '' : 'on'}" id="ddb" aria-haspopup="listbox" aria-expanded="false" aria-controls="ddm">${icon('grid', 18)}<span id="ddl">${state.filter.cat === 'All' ? 'All categories' : state.filter.cat}</span><i class="car"></i></button><div class="ddm" id="ddm" role="listbox" aria-label="Categories" hidden>${CATS.map(([ic, l]) => `<button role="option" class="opt3 ${state.filter.cat === l ? 'on' : ''}" data-cat="${l}" aria-selected="${state.filter.cat === l}">${icon(ic, 18)}${l}<small>${catCount(l)}</small></button>`).join('')}</div></div>
   <button class="tog ${state.filter.diet.veg ? 'on' : ''}" id="t-dveg" aria-pressed="${state.filter.diet.veg}">${vegMark(true)}Pure veg<span class="sw"></span></button>
   <button class="tog ${state.filter.diet.mixed ? 'on' : ''}" id="t-dmixed" aria-pressed="${state.filter.diet.mixed}">${dietMark('mixed')}Mixed<span class="sw"></span></button>
@@ -350,14 +351,14 @@ async function liveReceipt() {
           if (cr && done.restaurantName && cr.name.toLowerCase() === String(done.restaurantName).toLowerCase()) { state.cart = []; persist(); }
         }
         const next = `idle:${done ? `${done.orderId}:${done.stage || done.status}` : 'none'}:${state.cart.length}`;
-        if (sig !== next) { sig = next; const cr = cartRest(); slot.innerHTML = receiptHtml({ lines: state.cart, total: cartTotal(), stage: 'CONFIRMED', head: cr ? cr.name.toUpperCase() : 'YOUR ORDER' }); }
+        if (sig !== next) { sig = next; const cr = cartRest(); slot.innerHTML = receiptHtml({ lines: state.cart, total: cartTotal() + gstOf(cartTotal()), tax: state.cart.length ? gstOf(cartTotal()) : null, stage: 'CONFIRMED', head: cr ? cr.name.toUpperCase() : 'YOUR ORDER' }); }
         return;
       }
       const o = await api(`/orders/${encodeURIComponent(act.orderId)}`);
       const s = `${o.orderId || act.orderId}:${o.stage}:${o.totalMinor}:${o.items.length}`;
       if (s === sig) return;
       sig = s;
-      slot.innerHTML = `<a href="#order/${h(act.orderId)}" class="rclive" aria-label="Open your order">${receiptHtml({ lines: o.items.map((i) => ({ ...i })), total: o.totalMinor, stage: o.stage, head: `${(o.restaurantName || 'Your order').toUpperCase()}` })}</a>`;
+      slot.innerHTML = `<a href="#order/${h(act.orderId)}" class="rclive" aria-label="Open your order">${receiptHtml({ lines: o.items.map((i) => ({ ...i })), total: o.totalMinor, tax: o.taxMinor ?? null, stage: o.stage, head: `${(o.restaurantName || 'Your order').toUpperCase()}` })}</a>`;
     } catch { /* the default receipt stays */ }
   };
   await tick();
@@ -367,7 +368,7 @@ async function liveReceipt() {
 /* ---------- restaurant ---------- */
 function cartPanelHtml(rest) {
   const mine = state.cart.filter((l) => l.restaurantId === rest._id), total = mine.reduce((n, l) => n + l.qty * l.unitMinor, 0);
-  return `<h3>${icon('bag', 22)}Cart${mine.length ? `<span class="tag" style="margin-left:auto">${mine.reduce((n, l) => n + l.qty, 0)}</span>` : ''}</h3>${mine.length ? mine.map((l) => `<div class="cl"><span class="nm">${vegMark(l.veg)}<span>${h(l.name)}${l.modifiers.length ? `<br><small class="hint">${h(l.modifiers.map((m) => modLabel(state.rest?.items, l.itemId, m)).join(', '))}</small>` : ''}</span></span><div class="step"><button data-sig='${h(l.signature)}' data-d="-1" aria-label="Fewer ${h(l.name)}">${icon('minus', 16)}</button><b>${l.qty}</b><button data-sig='${h(l.signature)}' data-d="1" aria-label="More ${h(l.name)}">${icon('plus', 16)}</button></div><b>${money(l.qty * l.unitMinor)}</b></div>`).join('') + `<div class="row"><span>${icon('tag', 16)}Items</span><span>${money(total)}</span></div><div class="row"><span>${icon('bike', 16)}Delivery</span><span>Included</span></div><div class="row t"><span>To pay</span><span>${money(total)}</span></div><a class="btn" href="${state.user ? '#checkout' : '#account?next=checkout'}">Checkout ${icon('arrow', 20)}</a>` : `<div class="empty">${icon('bag', 36)}<h2>Your cart is empty</h2></div>`}`;
+  return `<h3>${icon('bag', 22)}Cart${mine.length ? `<span class="tag" style="margin-left:auto">${mine.reduce((n, l) => n + l.qty, 0)}</span>` : ''}</h3>${mine.length ? mine.map((l) => `<div class="cl"><span class="nm">${vegMark(l.veg)}<span>${h(l.name)}${l.modifiers.length ? `<br><small class="hint">${h(l.modifiers.map((m) => modLabel(state.rest?.items, l.itemId, m)).join(', '))}</small>` : ''}</span></span><div class="step"><button data-sig='${h(l.signature)}' data-d="-1" aria-label="Fewer ${h(l.name)}">${icon('minus', 16)}</button><b>${l.qty}</b><button data-sig='${h(l.signature)}' data-d="1" aria-label="More ${h(l.name)}">${icon('plus', 16)}</button></div><b>${money(l.qty * l.unitMinor)}</b></div>`).join('') + `<div class="row"><span>${icon('tag', 16)}Items</span><span>${money(total)}</span></div><div class="row"><span>${icon('receipt', 16)}GST</span><span>${money(gstOf(total))}</span></div><div class="row"><span>${icon('bike', 16)}Delivery</span><span>Included</span></div><div class="row t"><span>To pay</span><span>${money(total + gstOf(total))}</span></div><a class="btn" href="${state.user ? '#checkout' : '#account?next=checkout'}">Checkout ${icon('arrow', 20)}</a>` : `<div class="empty">${icon('bag', 36)}<h2>Your cart is empty</h2></div>`}`;
 }
 function bindSteppers(root, after) {
   $$('[data-sig]', root).forEach((b) => b.onclick = () => {
@@ -516,21 +517,21 @@ const readAddress = (form) => { const f = new FormData(form); return { line: f.g
 function renderCheckout() {
   if (!state.user) { location.hash = 'account?next=checkout'; return; }
   if (!state.cart.length) { location.hash = 'cart'; return; }
-  const cr = cartRest(), total = cartTotal();
+  const cr = cartRest(), total = cartTotal(), due = total + gstOf(total);
   const addrs = state.user.addresses || [];
   let sel = selAddr();
   if (sel && addrs.length && !addrs.some((a) => a.id === sel.id)) sel = null;
   if (!sel && addrs.length) sel = addrs[0];
   if (sel) saveSelAddr(sel);
   const addrRow = (a) => `<label class="acard pick ${sel?.id === a.id ? 'on' : ''}"><input type="radio" name="addr" value="${h(a.id)}" ${sel?.id === a.id ? 'checked' : ''} hidden><span class="aic">${icon(addrLabelIcon(a.label), 20)}</span><div class="ab"><b>${h(a.label)}</b><small>${h(a.line)}</small></div><i class="ck">${icon('check', 16)}</i></label>`;
-  main.innerHTML = `<h1 class="page-title"><small>${h(cr.name)}</small>Checkout</h1><div class="two"><form class="panel" id="co"><h3 class="sub">${icon('pin', 20)}Deliver to</h3><div id="coaddr">${addrs.length ? addrs.map(addrRow).join('') : `<p class="hint">No saved addresses yet. Add one to your account first.</p>`}<a class="lnk" href="#account?next=checkout">${icon('plus', 14)}Add a new address</a></div>${prefsCards(state.user.prefs || {})}<label class="fld" style="margin-top:14px"><span>${icon('edit', 18)}Delivery note <small class="opt">Optional</small></span><input name="prefnote" maxlength="200" placeholder="For example: the gate is shared with the next house" value="${h(state.user.prefs?.note || '')}"></label><p class="err" id="coerr" role="alert"></p></form><div>${receiptHtml({ lines: state.cart, total, stage: 'CONFIRMED', flat: true, head: cr.name.toUpperCase(), rail: false, extra: '<div id="rqueue"></div><div id="reta"></div>' })}<div class="payrow" id="payrow"><label class="payc on"><input type="radio" name="payment" value="mock" checked hidden><span>${icon('card', 22)}Pay now</span></label><label class="payc"><input type="radio" name="payment" value="cod" hidden><span>${icon('cash', 22)}Cash on delivery</span></label></div><button class="btn big" id="place" type="button">${icon('card', 20)}Place order · ${money(total)}</button></div></div>`;
+  main.innerHTML = `<h1 class="page-title"><small>${h(cr.name)}</small>Checkout</h1><div class="two"><form class="panel" id="co"><h3 class="sub">${icon('pin', 20)}Deliver to</h3><div id="coaddr">${addrs.length ? addrs.map(addrRow).join('') : `<p class="hint">No saved addresses yet. Add one to your account first.</p>`}<a class="lnk" href="#account?next=checkout">${icon('plus', 14)}Add a new address</a></div>${prefsCards(state.user.prefs || {})}<label class="fld" style="margin-top:14px"><span>${icon('edit', 18)}Delivery note <small class="opt">Optional</small></span><input name="prefnote" maxlength="200" placeholder="For example: the gate is shared with the next house" value="${h(state.user.prefs?.note || '')}"></label><p class="err" id="coerr" role="alert"></p></form><div>${receiptHtml({ lines: state.cart, total: due, tax: gstOf(total), stage: 'CONFIRMED', flat: true, head: cr.name.toUpperCase(), rail: false, extra: '<div id="rqueue"></div>', eta: true })}<div class="payrow" id="payrow"><label class="payc on"><input type="radio" name="payment" value="mock" checked hidden><span>${icon('card', 20)}Pay now</span></label><label class="payc"><input type="radio" name="payment" value="cod" hidden><span>${icon('cash', 20)}Cash on delivery</span></label></div><button class="btn big" id="place" type="button">${icon('card', 20)}Place order · ${money(due)}</button></div></div>`;
   const form = $('#co'); bindPrefCards(form);
-  const paintPay = () => { const v = $('#payrow input:checked')?.value || 'mock'; $$('#payrow .payc').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked)); $('#place').innerHTML = `${icon(v === 'cod' ? 'cash' : 'card', 20)}Place order · ${money(total)}`; };
+  const paintPay = () => { const v = $('#payrow input:checked')?.value || 'mock'; $$('#payrow .payc').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked)); $('#place').innerHTML = `${icon(v === 'cod' ? 'cash' : 'card', 20)}Place order · ${money(due)}`; };
   $$('#payrow input[name=payment]').forEach((r) => r.addEventListener('change', paintPay));
   const etaPill = async () => {
     const el = $('#reta'); if (!el) return;
-    const a = selAddr(); if (!a) { el.innerHTML = ''; return; }
-    try { const e = await api(`/eta?restaurantId=${encodeURIComponent(cr.id)}&lat=${a.lat}&lng=${a.lng}`); if ($('#reta')) el.innerHTML = `<div class="rceta">${icon('clock', 16)}<span>Delivery in about <b>${e.totalMin} min</b> · ${km(e.distanceM)}</span></div>`; } catch { el.innerHTML = ''; }
+    const a = selAddr(); if (!a) { el.hidden = true; el.innerHTML = ''; return; }
+    try { const e = await api(`/eta?restaurantId=${encodeURIComponent(cr.id)}&lat=${a.lat}&lng=${a.lng}`); if ($('#reta')) { el.hidden = false; el.innerHTML = `${icon('clock', 13)}<span>Delivery in <b>${e.totalMin} ${e.totalMin === 1 ? 'minute' : 'minutes'}</b></span>`; } } catch { el.hidden = true; el.innerHTML = ''; }
   };
   const queueSec = (q) => !q ? '' : q.ahead === 0
     ? `<div class="qsec ok">${icon('flame', 20)}<div><b>No wait at the kitchen</b><small>Food ready in about ${q.etaMin} min once you order</small></div></div>`
@@ -858,7 +859,7 @@ async function renderOrder(id) {
     const bad = o.status === 'CANCELLED';
     const d = $('#odetails');
     if (!d) return;
-    d.innerHTML = `${receiptHtml({ lines: o.items.map((i) => ({ ...i })), total: o.totalMinor, stage: bad ? 'CONFIRMED' : o.stage, flat: true, head: `ORDER ${id.slice(0, 8).toUpperCase()}` })}<div class="panel" style="margin-top:18px"><div class="row"><span>${icon('pin', 16)}Delivering to</span><span style="text-align:right;max-width:60%">${h(o.address.line)}</span></div><div class="row"><span>${icon('bike', 16)}Partner</span><span>${h(o.driver?.name || '')}</span></div><div class="row"><span>${icon(o.payment?.method === 'cod' ? 'cash' : 'card', 16)}Payment</span><span>${h(o.payment?.status === 'REFUNDED' ? 'Refunded' : o.payment?.status === 'VOIDED' ? 'Not charged' : o.payment?.label || '')}</span></div>${o.stage === 'CONFIRMED' ? `<button class="btn sec sm" id="cancel" style="margin-top:12px">${icon('x', 18)}Cancel order</button>` : ''}</div>${o.stage === 'DELIVERED' ? '<div class="panel" id="rvpanel" style="margin-top:18px"></div>' : ''}`;
+    d.innerHTML = `${receiptHtml({ lines: o.items.map((i) => ({ ...i })), total: o.totalMinor, tax: o.taxMinor ?? null, stage: bad ? 'CONFIRMED' : o.stage, flat: true, head: `ORDER ${id.slice(0, 8).toUpperCase()}` })}<div class="panel" style="margin-top:18px"><div class="row"><span>${icon('pin', 16)}Delivering to</span><span style="text-align:right;max-width:60%">${h(o.address.line)}</span></div><div class="row"><span>${icon('bike', 16)}Partner</span><span>${h(o.driver?.name || '')}</span></div><div class="row"><span>${icon(o.payment?.method === 'cod' ? 'cash' : 'card', 16)}Payment</span><span>${h(o.payment?.status === 'REFUNDED' ? 'Refunded' : o.payment?.status === 'VOIDED' ? 'Not charged' : o.payment?.label || '')}</span></div>${o.stage === 'CONFIRMED' ? `<button class="btn sec sm" id="cancel" style="margin-top:12px">${icon('x', 18)}Cancel order</button>` : ''}</div>${o.stage === 'DELIVERED' ? '<div class="panel" id="rvpanel" style="margin-top:18px"></div>' : ''}`;
     const cb = $('#cancel');
     if (cb) cb.onclick = async () => { if (!confirm('Cancel this order?')) return; cb.disabled = true; try { await api(`/orders/${id}/cancel`, { method: 'POST', body: { reason: 'Changed my mind' } }); toast('Order cancelled'); await refresh(); } catch (err) { toast(err.message); cb.disabled = false; } };
     const fillReview = () => { const p2 = $('#rvpanel'); if (!p2) return; p2.innerHTML = reviewFormHtml(o, state.reviews?.[o.orderId]); bindReview(p2, o.orderId, fillReview); };
@@ -963,7 +964,7 @@ const NEXT = { CONFIRMED: ['PREPARING', 'Start cooking', 'pan'], PREPARING: ['RE
 async function drawOrders(pane, draw) {
   const { orders } = await api('/business/orders');
   const live = orders.filter((o) => !['DELIVERED', 'CANCELLED'].includes(o.stage));
-  pane.innerHTML = live.length ? live.map((o) => `<div class="ticket"><div class="tp"><span>${icon('receipt', 16)} ${o.orderId.slice(0, 8).toUpperCase()}</span><span class="statebar live">${h(stageLabel[o.stage] || o.stage)}</span></div><b>${h(o.customerName)}</b>${prefTags(o.prefs)}${o.items.map((i) => `<div class="l"><span>${i.qty} × ${h(i.name)}</span><b>${money(i.qty * i.unitMinor)}</b></div>`).join('')}<div class="l" style="border:0"><b>Total</b><b>${money(o.totalMinor)}</b></div>${NEXT[o.stage] ? `<button class="bt" data-adv="${o.orderId}" data-next="${NEXT[o.stage][0]}">${icon(NEXT[o.stage][2], 18)}${NEXT[o.stage][1]}</button>` : ''}</div>`).join('') : `<div class="empty">${icon('receipt', 44)}</div>`;
+  pane.innerHTML = live.length ? live.map((o) => `<div class="ticket"><div class="tp"><span>${icon('receipt', 16)} ${o.orderId.slice(0, 8).toUpperCase()}</span><span class="statebar live">${h(stageLabel[o.stage] || o.stage)}</span></div><b>${h(o.customerName)}</b>${prefTags(o.prefs)}${o.items.map((i) => `<div class="l"><span>${i.qty} × ${h(i.name)}</span><b>${money(i.qty * i.unitMinor)}</b></div>`).join('')}${o.taxMinor != null ? `<div class="l"><span>GST</span><b>${money(o.taxMinor)}</b></div>` : ''}<div class="l" style="border:0"><b>Total</b><b>${money(o.totalMinor)}</b></div>${NEXT[o.stage] ? `<button class="bt" data-adv="${o.orderId}" data-next="${NEXT[o.stage][0]}">${icon(NEXT[o.stage][2], 18)}${NEXT[o.stage][1]}</button>` : ''}</div>`).join('') : `<div class="empty">${icon('receipt', 44)}</div>`;
   $$('[data-adv]', pane).forEach((b) => b.onclick = async () => { b.disabled = true; try { await api(`/operator/orders/${b.dataset.adv}/advance`, { method: 'POST', body: { stage: b.dataset.next } }); toast('Updated'); await drawOrders(pane, draw); } catch (err) { toast(err.message); b.disabled = false; } });
 }
 function itemForm(i = {}) {

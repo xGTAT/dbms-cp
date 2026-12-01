@@ -1,0 +1,24 @@
+import { chromium } from 'playwright';
+const B = 'http://localhost:3000';
+const OID = 'f3433d92-080d-4403-a535-78c54019d766';
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+await page.goto(B + '/#account');
+await page.fill('input[name=email]', 'qa-rider@example.test');
+await page.fill('input[name=password]', 'QaRider12345!');
+await page.click('#go');
+await page.waitForTimeout(2000);
+await page.goto(B + '/#order/' + OID);
+await page.waitForSelector('#tmap canvas', { timeout: 25000 });
+await page.waitForTimeout(5000);
+const pill = await page.evaluate(() => {
+  const el = document.querySelector('#teta');
+  if (!el) return null;
+  const cs = getComputedStyle(el);
+  return { text: el.innerText, bg: cs.backgroundColor, hidden: el.hidden };
+});
+console.log('stage:', await page.locator('#otitle').innerText().catch(() => '?'));
+console.log('pill:', JSON.stringify(pill));
+await page.screenshot({ path: 'c4-confirming.png' });
+await browser.close();
+console.log('DONE');

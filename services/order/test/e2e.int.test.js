@@ -94,7 +94,7 @@ describe('end-to-end saga over HTTP', () => {
   it('happy path: order CONFIRMED, payment CAPTURED, stock reserved, driver BUSY', async () => {
     const orderId = await placeOrder();
     const order = await waitStatus(orderId, 'CONFIRMED');
-    expect(order.amount_minor).toBe(29900);
+    expect(order.amount_minor).toBe(31395);
 
     const payment = await (await fetch(`${servers.paymentUrl}/payments/${orderId}`)).json();
     expect(payment.status).toBe('CAPTURED');

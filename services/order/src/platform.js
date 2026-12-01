@@ -8,6 +8,9 @@ const digest = s => createHash('sha256').update(s).digest('hex');
 const publicUser = u => ({ id: u.id, name: u.name, email: u.email, address: u.address || null, addresses: u.addresses || [], role: u.role || 'customer', restaurantId: u.restaurantId || null, favorites: u.favorites || [], prefs: u.prefs || { delivery: [], note: '' } });
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const finitePoint = p => p && Number.isFinite(p.lat) && Math.abs(p.lat) <= 90 && Number.isFinite(p.lng) && Math.abs(p.lng) <= 180;
+// Restaurant food delivered in India carries 5% GST on the food subtotal.
+const GST_RATE = 0.05;
+const gstOf = n => Math.round(n * GST_RATE);
 const transitions = { CONFIRMED: 'PREPARING', PREPARING: 'READY', READY: 'OUT_FOR_DELIVERY', OUT_FOR_DELIVERY: 'DELIVERED' };
 
 export function registerPlatform(app, { store, repo, saga, env = process.env, log = null }) {
@@ -216,10 +219,11 @@ export function registerPlatform(app, { store, repo, saga, env = process.env, lo
     if(rest.status==='hidden')throw fail(409,'This restaurant is not taking orders right now.');
     const from=rid===restaurantId?pickup:{lat:rest.lat,lng:rest.lng};
     if (Math.hypot(address.lat-from.lat, (address.lng-from.lng)*Math.cos(from.lat*Math.PI/180))*111000 > Number(env.DELIVERY_RADIUS_M || 10000)) throw fail(400,'This address is outside the delivery area.');
-    let totalMinor=0;
-    const lines=items.map(line=>{const item=menu.find(i=>i._id===line.itemId);let priced;try{priced=priceLine(item,line);}catch(err){throw fail(err.status || 400,err.message);}totalMinor+=priced.unitMinor*line.qty;return{...line,name:item.name,unitMinor:priced.unitMinor};});
+    let subtotalMinor=0;
+    const lines=items.map(line=>{const item=menu.find(i=>i._id===line.itemId);let priced;try{priced=priceLine(item,line);}catch(err){throw fail(err.status || 400,err.message);}subtotalMinor+=priced.unitMinor*line.qty;return{...line,name:item.name,unitMinor:priced.unitMinor};});
+    const taxMinor=gstOf(subtotalMinor),totalMinor=subtotalMinor+taxMinor;
     let eta=null;try{eta=await extras.etaFor(rest,from,address);}catch{/* the order is still valid without an estimate */}
-    const orderId=randomUUID(),checkout={orderId,restaurantId:rid,restaurantName:rest.name,customerId:user.id,customerName:user.name,items:lines,address:{line:address.line.trim(),phone:address.phone,note:String(address.note||'').slice(0,200),lat:address.lat,lng:address.lng},totalMinor,payment,createdAt:new Date().toISOString(),prefs:user.prefs||{delivery:[],note:''},eta,...extra};
+    const orderId=randomUUID(),checkout={orderId,restaurantId:rid,restaurantName:rest.name,customerId:user.id,customerName:user.name,items:lines,address:{line:address.line.trim(),phone:address.phone,note:String(address.note||'').slice(0,200),lat:address.lat,lng:address.lng},subtotalMinor,taxMinor,totalMinor,payment,createdAt:new Date().toISOString(),prefs:user.prefs||{delivery:[],note:''},eta,...extra};
     const order={orderId,customerId:user.id,restaurantId:rid,items,cardToken:payment==='cod'?'cod':'tok_mock_ok',pickup:from,dropoff:address};
     if(repo.createCheckout) {
       if(!await repo.createCheckout({keyId,fingerprint,checkout,order}))throw fail(409,'Checkout already in progress. Retry with the same key.');

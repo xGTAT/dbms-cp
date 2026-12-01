@@ -46,7 +46,7 @@ describe('platform security and customer lifecycle',()=>{
  it('creates a COD order with server prices and no card gateway call',async()=>{
  const r=await send('POST','/api/orders',{items,address,totalMinor:1,payment:'cod'},{cookie,'idempotency-key':'checkout-once-12345'});expect(r.statusCode).toBe(202);orderId=r.json().orderId;
  for(let i=0;i<30;i++){if((await repo.getOrder(orderId)).status==='CONFIRMED')break;await new Promise(r=>setTimeout(r,10));}
- const o=(await send('GET',`/api/orders/${orderId}`,null,{cookie})).json();expect(o.status).toBe('CONFIRMED');expect(o.totalMinor).toBe(29900);expect(o.driver.name).toBe('Test partner');expect(o.driver.lat).toBeUndefined();expect(o.card_token).toBeUndefined();
+ const o=(await send('GET',`/api/orders/${orderId}`,null,{cookie})).json();expect(o.status).toBe('CONFIRMED');expect(o.subtotalMinor).toBe(29900);expect(o.taxMinor).toBe(1495);expect(o.totalMinor).toBe(31395);expect(o.driver.name).toBe('Test partner');expect(o.driver.lat).toBeUndefined();expect(o.card_token).toBeUndefined();
  });
  it('replays identical checkout and rejects changed-payload replay',async()=>{
  const h={cookie,'idempotency-key':'checkout-once-12345'};
@@ -117,7 +117,7 @@ describe('service and account safety contracts',()=>{
     const mid=(await send('POST',`/api/groups/${g.code}/pay`,{},F)).json();expect(mid.status).toBe('LOCKED');expect(mid.order).toBeNull();
     const done=(await send('POST',`/api/groups/${g.code}/pay`,{},H)).json();expect(done.status).toBe('PLACED');expect(done.order.orderId).toBeTruthy();
     const checkout=await store.get('checkout',done.order.orderId);expect(checkout.group.shares.map(x=>x.amountMinor).sort()).toEqual([shares.Hana,shares.Ravi].sort());
-    expect(checkout.totalMinor).toBe(shares.Hana+shares.Ravi);
+    expect(checkout.subtotalMinor).toBe(shares.Hana+shares.Ravi);expect(checkout.totalMinor).toBe(shares.Hana+shares.Ravi+Math.round((shares.Hana+shares.Ravi)*0.05));
     expect((await send('GET',`/api/groups/${g.code}`,undefined,F)).json().order.stage).toBeTruthy();
   });
   it('reports a live queue per restaurant',async()=>{

@@ -1,0 +1,30 @@
+import { chromium } from 'playwright';
+const B = 'http://localhost:3000';
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+await page.goto(B + '/#account');
+await page.fill('input[name=email]', 'qa-rider@example.test');
+await page.fill('input[name=password]', 'QaRider12345!');
+await page.click('#go');
+await page.waitForTimeout(2000);
+const oid = await page.evaluate(async () => {
+  const me = await (await fetch('/api/me')).json();
+  const a = me.user.addresses.find((x) => x.label === 'Work');
+  const r = await fetch('/api/orders', { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': 'pillcheck-' + Date.now() }, body: JSON.stringify({ restaurantId: 'rest_42', items: [{ itemId: 'item_choco_lava', qty: 1, modifiers: [] }], address: { line: a.line, phone: a.phone, lat: a.lat, lng: a.lng, note: '' }, payment: 'cod' }) });
+  const d = await r.json();
+  return r.status === 200 ? d.orderId : 'ERR ' + r.status + ' ' + JSON.stringify(d);
+});
+console.log('new order:', oid);
+await page.goto(B + '/#order/' + oid);
+await page.waitForSelector('#teta:not([hidden])', { timeout: 25000 }).catch(() => {});
+await page.waitForTimeout(4000);
+const pill = await page.evaluate(() => {
+  const el = document.querySelector('#teta');
+  if (!el) return null;
+  const cs = getComputedStyle(el);
+  return { text: el.innerText, bg: cs.backgroundColor, hidden: el.hidden, html: el.innerHTML.slice(0, 220) };
+});
+console.log('pill:', JSON.stringify(pill));
+await page.screenshot({ path: 'c3-confirming.png' });
+await browser.close();
+console.log('DONE');
