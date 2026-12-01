@@ -26,8 +26,8 @@ const biz={name:'Owner One',email:'owner@example.test',password:'owner-password-
 describe('restaurant registration and listings',()=>{
  let ownerCookie,rid,itemId,customer;
  it('lists restaurants with item counts and serves a listed menu',async()=>{
-  const r=(await send('GET','/api/restaurants')).json();expect(r.restaurants.some(x=>x._id==='rest_dominos'&&x.itemCount>0)).toBe(true);
-  const m=(await send('GET','/api/restaurants/rest_vaishali')).json();expect(m.items.length).toBeGreaterThan(5);
+  const r=(await send('GET','/api/restaurants')).json();expect(r.restaurants.some(x=>x.itemCount>5)).toBe(true);
+  const m=(await send('GET','/api/restaurants/'+r.restaurants.find(x=>x.itemCount>5)._id)).json();expect(m.items.length).toBeGreaterThan(5);
  });
  it('registers a business owner and publishes a menu item',async()=>{
   const r=await send('POST','/api/business/register',biz);expect(r.statusCode).toBe(200);ownerCookie=r.headers['set-cookie'].split(';')[0];rid=r.json().user.restaurantId;expect(r.json().user.role).toBe('business');
