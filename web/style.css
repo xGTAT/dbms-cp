@@ -97,7 +97,7 @@ h1.big em{font-style:normal;color:var(--g)}
 
 .wrap{padding-top:0}
 .hero-glow{position:absolute;left:0;right:0;top:0;height:700px;background:radial-gradient(700px 400px at 85% 0,rgba(31,107,70,.14),transparent 65%);pointer-events:none;z-index:0}
-.wrap>*:not(.hero-glow):not(.filters):not(.rest){position:relative;z-index:1}
+.wrap>*:not(.hero-glow):not(.filters):not(.rest):not(.gactbar){position:relative;z-index:1}
 .logo{font-weight:800}
 .logo .mk{width:45px;height:45px;border-radius:50%;background:#252b25;color:#f6f5f0;display:grid;place-items:center;font-size:34px;line-height:1;padding-bottom:5px;letter-spacing:-1px}
 .logo .wm{display:flex;flex-direction:column;line-height:1}
@@ -504,3 +504,17 @@ h3.sub{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.
 .btn.warn{background:#fde4e0;color:#b3261e}
 .btn.warn:hover{filter:brightness(.97)}
 @media(max-width:640px){.oc>.oth{width:72px;height:72px}.oc>.oth.lt{font-size:28px}.oc .onm{font-size:21px}}
+
+/* group order: sticky action bar */
+.gactbar{position:sticky;bottom:14px;z-index:35;margin-top:18px}
+.gactbar .gin{display:flex;gap:10px;background:#fff;border-radius:22px;padding:12px;box-shadow:0 16px 44px rgba(16,35,26,.22)}
+.gactbar .gin .btn{margin-top:0;flex:1}
+.gactbar .gin .btn.sec.sm{flex:0 0 auto}
+.gactbar>.hint{text-align:center;margin:8px 0 0;font-size:13px}
+@media(max-width:640px){.gactbar{bottom:10px}.gactbar .gin{flex-wrap:wrap}.gactbar .gin .btn{flex:1 1 100%}.gactbar .gin .btn.sec.sm{flex:1 1 auto}}
+
+.gactbar>.hint{background:#fff;border-radius:99px;padding:6px 14px;display:table;margin:8px auto 0;box-shadow:0 6px 18px rgba(16,35,26,.12)}
+@media(max-width:700px){.gactbar{bottom:calc(76px + env(safe-area-inset-bottom))}.gactbar .gin{padding:8px;border-radius:20px;gap:8px}.gactbar .gin .btn{flex:1 1 auto;min-width:0;padding-left:14px;padding-right:14px}.gactbar .gin .btn.sec.sm{flex:0 0 auto}.gactbar>.hint{display:none}}
+
+.gactbar>.hint{background:#fff;border-radius:99px;padding:6px 14px;display:table;margin:8px auto 0;box-shadow:0 6px 18px rgba(16,35,26,.12)}
+@media(max-width:700px){.gactbar{bottom:calc(76px + env(safe-area-inset-bottom))}.gactbar .gin{padding:8px;border-radius:20px;gap:8px}.gactbar .gin .btn{flex:1 1 auto;min-width:0;padding-left:14px;padding-right:14px}.gactbar .gin .btn.sec.sm{flex:0 0 auto}.gactbar>.hint{display:none}}
