@@ -1214,7 +1214,6 @@ function liftGroupAction() {
 async function renderGroup(code) {
   code = String(code || '').toUpperCase();
   if (!state.user) { location.hash = `account?next=${encodeURIComponent('g/' + code)}`; return; }
-  main.classList.add('wide');
   main.innerHTML = '<div class="skel" style="margin-top:20px"></div>';
   let g = await api(`/groups/${encodeURIComponent(code)}`), items = null, shown = null;
   const act = async (path, method = 'POST', body = {}) => { try { g = await api(`/groups/${code}${path}`, { method, body }); paint(true); } catch (err) { toast(err.message); } };
