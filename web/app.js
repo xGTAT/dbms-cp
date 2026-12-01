@@ -530,8 +530,10 @@ function staticMapFallback(el, point) {
   const pm = document.createElement('i'); pm.className = 'pinm'; pm.innerHTML = icon('pin', 34);
   el.append(img, pm);
 }
-/* Swiggy/Zomato-style rider: a delivery-bike icon on a circular badge, drawn once
-   on a canvas and rotated with the direction of travel. */
+/* Swiggy-style rider: an original top-down red scooter-with-helmeted-rider
+   figure, drawn on a canvas with two-tone shading, glossy highlights and a soft
+   ground shadow for a 3D look; bold shapes stay crisp at map size. The figure
+   points up, so map rotation equals the bearing of travel. */
 const riderBadge = (map, ready) => new Promise((resolve) => {
   // Images can only be registered after the style has loaded.
   if (map.hasImage('rider')) return resolve();
@@ -540,14 +542,34 @@ const riderBadge = (map, ready) => new Promise((resolve) => {
   if (map.hasImage('rider')) return resolve();
   const size = 64, cv = document.createElement('canvas'); cv.width = cv.height = size;
   const x = cv.getContext('2d');
-  x.beginPath(); x.arc(size / 2, size / 2, size / 2 - 4, 0, Math.PI * 2); x.fillStyle = '#e5412d'; x.fill();
-  x.lineWidth = 5; x.strokeStyle = '#ffffff'; x.stroke();
-  const done = () => { try { if (!map.hasImage('rider')) map.addImage('rider', x.getImageData(0, 0, size, size), { pixelRatio: 2 }); } catch { /* rider badge stays a plain dot */ } resolve(); };
-  const im = new Image();
-  im.onload = () => { x.drawImage(im, size / 2 - 17, size / 2 - 17, 34, 34); done(); };
-  im.onerror = done;
-  // Data-URL SVGs only decode when the root element carries the SVG namespace.
-  im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(icon('bike', 34).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" '));
+  x.scale(size / 24, size / 24);
+  const rr = (a, b, w, ht, r) => { x.beginPath(); x.roundRect(a, b, w, ht, r); x.fill(); };
+  const ell = (cx, cy, rx, ry) => { x.beginPath(); x.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); x.fill(); };
+  const body = (tl, br) => { const g = x.createLinearGradient(tl[0], tl[1], br[0], br[1]); g.addColorStop(0, '#ff5a45'); g.addColorStop(1, '#c22415'); return g; };
+  // soft ground shadow, offset down-right like a low sun
+  x.save(); x.fillStyle = 'rgba(20,10,8,.26)'; x.filter = 'blur(1.6px)'; ell(12.9, 14.3, 6.7, 7.9); x.restore();
+  x.fillStyle = body([5, 3.5], [19, 7]);
+  rr(4.6, 4.1, 14.8, 2.3, 1.15);                                     // handlebar
+  x.fillStyle = '#8f1a0f';
+  ell(5.1, 4.5, 1.25, 1.25); ell(18.9, 4.5, 1.25, 1.25);             // mirrors
+  x.fillStyle = body([10, 5], [14, 10]);
+  rr(10.1, 5.2, 3.8, 4.6, 1.9);                                      // front apron
+  x.fillStyle = body([7, 8], [17, 17]);
+  ell(9.1, 11.6, 1.7, 3.1); ell(14.9, 11.6, 1.7, 3.1);               // legs on the floorboard
+  x.fillStyle = body([7, 9], [17, 16]);
+  ell(12, 13.2, 4.9, 3.9);                                           // rider shoulders
+  const hg = x.createRadialGradient(11, 9.4, .4, 12, 10.4, 2.9);
+  hg.addColorStop(0, '#ff7a63'); hg.addColorStop(.55, '#e53220'); hg.addColorStop(1, '#b01e10');
+  x.fillStyle = hg;
+  ell(12, 10.4, 2.7, 2.7);                                           // helmet
+  x.fillStyle = 'rgba(255,255,255,.5)';
+  ell(11.1, 9.5, .75, .55);                                          // helmet glint
+  x.fillStyle = body([8, 16], [16, 22]);
+  rr(7.6, 16.2, 8.8, 5.2, 1.5);                                      // delivery box
+  x.fillStyle = 'rgba(255,255,255,.22)';
+  rr(8.4, 16.9, 7.2, 1.1, .55);                                      // box lid highlight
+  try { if (!map.hasImage('rider')) map.addImage('rider', x.getImageData(0, 0, size, size), { pixelRatio: 2 }); } catch { /* rider stays a plain dot */ }
+  resolve();
   });
 });
 /* Walk a road polyline by fraction of its length, with the bearing of the segment
@@ -611,10 +633,13 @@ async function mountTrackMap(el, o) {
     }
     if (dpos && !map.getSource('gt-driver')) {
       map.addSource('gt-driver', { type: 'geojson', data: pt(dpos, 'driver', { bearing: 0 }) });
-      map.addLayer({ id: 'gt-driver-l', type: 'symbol', source: 'gt-driver', layout: { 'icon-image': 'rider', 'icon-size': 1, 'icon-rotate': ['-', ['get', 'bearing'], 90], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+      map.addLayer({ id: 'gt-driver-l', type: 'symbol', source: 'gt-driver', layout: { 'icon-image': 'rider', 'icon-size': 1, 'icon-rotate': ['get', 'bearing'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
     }
   };
   ready.then(draw);
+  // MapLibre can miss a runtime addImage in the icon atlas it already built, so
+  // once the map first goes idle, re-add the rider to force the atlas to refresh.
+  map.once('idle', () => { const img = map.getImage('rider'); if (img) { map.removeImage('rider'); map.addImage('rider', img.data, { pixelRatio: 2 }); } });
   if (from) {
     try {
       const rt = await api(`/geo/route?fromLat=${from.lat}&fromLng=${from.lng}&toLat=${o.address.lat}&toLng=${o.address.lng}`);
