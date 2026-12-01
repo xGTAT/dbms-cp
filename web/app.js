@@ -505,6 +505,7 @@ const pickAddr = (a) => { saveSelAddr(a); if (a) saveHere({ lat: a.lat, lng: a.l
 const hasPin = (form) => form.elements.lat.value !== '' && form.elements.lng.value !== '' && Number.isFinite(Number(form.elements.lat.value)) && Number.isFinite(Number(form.elements.lng.value));
 const addressFields = (a = {}) => `<label class="fld"><span>${icon('pin', 18)}Address</span><textarea name="line" required minlength="8" maxlength="300" autocomplete="street-address">${h(a.line || '')}</textarea></label><label class="fld"><span>${icon('phone', 18)}Phone</span><input name="phone" type="tel" inputmode="tel" required pattern="[0-9+ \\x2d]{8,20}" autocomplete="tel" value="${h(a.phone || '')}"></label>${geoBlock(a)}<label class="fld"><span>${icon('edit', 18)}Note <small class="opt">Optional</small></span><input name="note" maxlength="200" value="${h(a.note || '')}"></label>`;
 async function showPin(form) {
+  if (form._sideMap) { form._sideMap.sync(); return; }
   const box = $('#mapv', form) || $('#mapv'); if (!box || !hasPin(form)) return;
   const { lat, lng } = form.elements;
   const point = () => ({ lat: Number(lat.value), lng: Number(lng.value) });
@@ -609,18 +610,64 @@ function renderForgot() {
   main.innerHTML = `<div class="panel" style="max-width:480px;margin:40px auto"><h1 style="font-size:28px;letter-spacing:-.04em;margin-bottom:14px">Forgot your password?</h1><form id="ff"><label class="fld"><span>Email</span><input name="email" type="email" required autocomplete="email" spellcheck="false"></label><p class="err" id="ferr" role="alert"></p><div id="fok"></div><button class="btn" type="submit">Send reset link</button></form><p class="hint" style="text-align:center;margin-top:18px"><a class="lnk" href="#account">${icon('back', 18)}Back to sign in</a></p></div>`;
   $('#ff').onsubmit = async (ev) => { ev.preventDefault(); try { const d = await api('/auth/forgot', { method: 'POST', body: { email: new FormData(ev.target).get('email') } }); $('#ferr').textContent = ''; $('#fok').innerHTML = d.devResetToken ? `<p class="hint">This local build has no mail service.</p><a class="btn sec" id="rlink" href="#account/forgot?token=${h(d.devResetToken)}">Set a new password</a>` : '<p class="hint">If that email has an account, a reset link is on its way.</p>'; } catch (err) { $('#ferr').textContent = err.message; } };
 }
+function addrSideMap(addrs) {
+  const pts = addrs.filter((a) => Number.isFinite(Number(a.lat)) && Number.isFinite(Number(a.lng))).map((a) => ({ lat: Number(a.lat), lng: Number(a.lng) }));
+  const fc = (list) => ({ type: 'FeatureCollection', features: list.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } })) });
+  const formPt = (f) => ({ lat: Number(f.elements.lat.value), lng: Number(f.elements.lng.value) });
+  const ctl = {
+    form: null, map: null, ml: null, ready: false,
+    fit() {
+      if (!this.map) return;
+      if (pts.length > 1) { const b = new this.ml.LngLatBounds(); pts.forEach((p) => b.extend([p.lng, p.lat])); this.map.fitBounds(b, { padding: 70, maxZoom: 15, duration: 0 }); }
+      else if (pts.length === 1) this.map.jumpTo({ center: [pts[0].lng, pts[0].lat], zoom: 15 });
+    },
+    sync() {
+      if (!this.ready) return;
+      const f = this.form, on = !!f && hasPin(f), src = this.map.getSource('gt-pick');
+      if (src) src.setData(fc(on ? [formPt(f)] : []));
+      if (on) this.map.flyTo({ center: [formPt(f).lng, formPt(f).lat], zoom: 16, duration: 600 });
+      else if (!f) this.fit();
+    },
+    attach(f) { f.querySelector('#mapv')?.remove(); this.form = f; f._sideMap = this; this.sync(); },
+    detach() { if (this.form) this.form._sideMap = null; this.form = null; this.sync(); },
+  };
+  const box = $('#amapc'); if (!box) return ctl;
+  const start = pts[0] || (typeof here === 'function' ? here() : null) || { lat: 18.5204, lng: 73.8567 };
+  (async () => {
+    const m = await osmMap(box, start, 13, () => staticMapFallback($('#amapv'), start));
+    if (!m) { staticMapFallback($('#amapv'), start); return; }
+    const { map } = m; ctl.map = map; ctl.ml = m.ml;
+    new ResizeObserver(() => map.resize()).observe(box);
+    map.on('click', (ev) => {
+      const f = ctl.form; if (!f) return;
+      f.elements.lat.value = ev.lngLat.lat.toFixed(6); f.elements.lng.value = ev.lngLat.lng.toFixed(6);
+      map.getSource('gt-pick')?.setData(fc([{ lat: ev.lngLat.lat, lng: ev.lngLat.lng }]));
+      saveHere({ lat: ev.lngLat.lat, lng: ev.lngLat.lng }); f.dispatchEvent(new Event('gather:pin'));
+    });
+    m.ready.then(() => {
+      map.addSource('gt-saved', { type: 'geojson', data: fc(pts) });
+      map.addLayer({ id: 'gt-saved-l', type: 'circle', source: 'gt-saved', paint: { 'circle-radius': 8, 'circle-color': '#FFFFFF', 'circle-stroke-color': MAP_INK, 'circle-stroke-width': 4 } });
+      map.addSource('gt-pick', { type: 'geojson', data: fc([]) });
+      map.addLayer({ id: 'gt-pick-l', type: 'circle', source: 'gt-pick', paint: { 'circle-radius': 9, 'circle-color': '#d93025', 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 3 } });
+      ctl.ready = true; ctl.fit(); ctl.sync();
+    });
+  })();
+  return ctl;
+}
 function renderAccount() {
   if (parts0() === 'forgot' && !state.user) return renderForgot();
   if (state.user) {
     const addrCard = (a) => `<div class="acard"><span class="aic">${icon(addrLabelIcon(a.label), 20)}</span><div class="ab"><b>${h(a.label)}</b><small>${h(a.line)}</small><small>${h(a.phone)}</small></div><button type="button" class="ib" data-aed="${h(a.id)}" aria-label="Edit ${h(a.label)}">${icon('edit', 18)}</button><button type="button" class="ib del" data-adel="${h(a.id)}" aria-label="Delete ${h(a.label)}">${icon('trash', 18)}</button></div>`;
     const addrFormHtml = (a = {}) => `<form id="addrf" class="aform"><div class="seg segs">${['Home', 'Work', 'Other'].map((l) => `<button type="button" class="${(a.label || 'Home') === l ? 'on' : ''}" data-lbl="${l}">${icon(addrLabelIcon(l), 16)}${l}</button>`).join('')}</div><input type="hidden" name="label" value="${h(a.label || 'Home')}">${addressFields(a)}<p class="err" id="adrerr" role="alert"></p><div class="rvacts"><button class="btn sm" type="submit">${a.id ? 'Save changes' : 'Save address'}</button><button type="button" class="btn sm sec" id="adrcancel">Cancel</button></div></form>`;
-    main.innerHTML = `<h1 class="page-title"><small>${h(state.user.email)}</small>Hello, ${h(state.user.name.split(' ')[0])}</h1><div class="panel" style="max-width:680px"><h3 class="sub">${icon('pin', 20)}Saved addresses</h3><div id="alist">${(state.user.addresses || []).length ? state.user.addresses.map(addrCard).join('') : `<p class="hint">No saved addresses yet. Add one for one-tap checkout.</p>`}</div><button class="btn sec sm" id="aadd" style="margin-top:10px">${icon('plus', 18)}Add a new address</button><div id="aform"></div></div>${state.user.role === 'business' ? `<div class="panel" style="max-width:680px"><a class="btn sec" href="#business/dashboard">${icon('store', 18)}My restaurant</a></div>` : ''}`;
+    main.innerHTML = `<h1 class="page-title"><small>${h(state.user.email)}</small>Hello, ${h(state.user.name.split(' ')[0])}</h1><div class="addrgrid"><div class="panel"><h3 class="sub">${icon('pin', 20)}Saved addresses</h3><div id="alist">${(state.user.addresses || []).length ? state.user.addresses.map(addrCard).join('') : `<p class="hint">No saved addresses yet. Add one for one-tap checkout.</p>`}</div><button class="btn sec sm" id="aadd" style="margin-top:10px">${icon('plus', 18)}Add a new address</button><div id="aform"></div></div><div class="panel mapside"><h3 class="sub">${icon('pin', 20)}Map</h3><div class="mapv" id="amapv"><div class="mapc" id="amapc"></div></div></div></div>${state.user.role === 'business' ? `<div class="panel" style="max-width:680px"><a class="btn sec" href="#business/dashboard">${icon('store', 18)}My restaurant</a></div>` : ''}`;
     const wantsCheckout = new URLSearchParams(location.hash.split('?')[1]).get('next') === 'checkout';
+    const side = addrSideMap(state.user.addresses || []);
     const bindAddrForm = (a) => {
       const f = $('#addrf'); if (!f) return;
+      side.attach(f);
       $$('#addrf [data-lbl]').forEach((b) => b.onclick = () => { $$('#addrf [data-lbl]').forEach((x) => x.classList.toggle('on', x === b)); f.elements.label.value = b.dataset.lbl; });
       bindLocate(f);
-      $('#adrcancel').onclick = () => { $('#aform').innerHTML = ''; };
+      $('#adrcancel').onclick = () => { side.detach(); $('#aform').innerHTML = ''; };
       f.onsubmit = async (ev) => {
         ev.preventDefault();
         try {

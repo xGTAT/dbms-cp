@@ -527,3 +527,10 @@ h3.sub{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.
 .gpeople h3{display:flex;gap:10px;align-items:center;font-size:20px;letter-spacing:-.03em;margin-bottom:8px}
 .gwrap.gdone .gpanel .btn{width:100%}.gwrap.gdone .gpanel .btn.sm{margin-top:10px}
 @media(max-width:900px){.gwrap.gopen,.gwrap.gdone{grid-template-columns:1fr}.gwrap.gdone .gpanel{order:-1}}
+
+.addrgrid{display:grid;grid-template-columns:minmax(0,680px) minmax(0,1fr);gap:30px;align-items:stretch;margin-bottom:20px}
+.addrgrid>.panel{margin-bottom:0}
+.mapside{display:flex;flex-direction:column}
+.mapside .mapv{max-width:none;aspect-ratio:auto;flex:1;min-height:400px;margin-bottom:0}
+.mapside .mapc{position:absolute;inset:0}
+@media(max-width:900px){.addrgrid{grid-template-columns:1fr}.mapside .mapv{flex:none;height:320px;min-height:0}}
