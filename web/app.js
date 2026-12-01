@@ -243,55 +243,8 @@ function railHtml(stage) {
   const idx = STAGES.findIndex((s) => s[0] === stage);
   return `<div class="rail">${STAGES.map(([s, ic], i) => `${i ? `<s class="${i <= idx ? 'd' : ''}"></s>` : ''}<div class="st"><b class="${i < idx ? 'd' : i === idx ? 'c' : ''}">${icon(i < idx ? 'check' : ic, 16)}</b><em>${stageLabel[s]}</em></div>`).join('')}</div>`;
 }
-const stickFlySvg = `<svg class="stickfly" viewBox="0 0 120 92" width="112" height="86" fill="none" stroke="#211B17" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Nothing here yet: a fly buzzing across">
-<style>
-.sf-wings{animation:sf-wings .16s ease-in-out infinite alternate;transform-origin:0 0}
-@keyframes sf-wings{from{transform:rotate(-18deg)}to{transform:rotate(18deg)}}
-@media (prefers-reduced-motion: reduce){.sf-wings{animation:none}}
-</style>
-<path class="sf-proto" d="" stroke="none"/>
-<path class="sf-trail" d="" stroke="#1f6b46" stroke-width="2" stroke-dasharray="0.1 6" opacity=".55"/>
-<g class="sf-fly" transform="translate(60 46)"><circle cx="0" cy="0" r="2.6" fill="#211B17" stroke="none"/><g class="sf-wings"><line x1="-1" y1="-2" x2="-4.5" y2="-6"/><line x1="1" y1="-2" x2="4.5" y2="-6"/></g></g>
-</svg>`;
-/* Empty-cart fly: each pass it enters from a random side, follows a near-straight
-   gently curved path to the opposite side (ease-out), then pauses and repeats with
-   a fresh random path. The dotted trail keeps only the last ~0.9s behind the fly.
-   Reduced motion: the fly sits still and nothing animates. */
-function flyDrive(svg) {
-  if (svg.dataset.flyOn) return; svg.dataset.flyOn = '1';
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const fly = svg.querySelector('.sf-fly'), trail = svg.querySelector('.sf-trail'), proto = svg.querySelector('.sf-proto');
-  const W = 120, M = 14, rnd = (a, b) => a + Math.random() * (b - a), easeOut = (t) => 1 - Math.pow(1 - t, 3);
-  const newPath = () => {
-    const ltr = Math.random() < 0.5, y1 = rnd(18, 74), y2 = rnd(18, 74);
-    const x1 = ltr ? -M : W + M, x2 = ltr ? W + M : -M;
-    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy), bow = rnd(-8, 8);
-    const cx = (x1 + x2) / 2 - (dy / len) * bow, cy = (y1 + y2) / 2 + (dx / len) * bow;
-    return `M${x1} ${y1.toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${x2} ${y2.toFixed(1)}`;
-  };
-  const pass = () => {
-    if (!svg.isConnected) return;
-    proto.setAttribute('d', newPath());
-    const L = proto.getTotalLength(), dur = rnd(3200, 4200), t0 = performance.now();
-    const pts = []; let last = null;
-    const frame = (now) => {
-      if (!svg.isConnected) return;
-      const t = Math.min(1, (now - t0) / dur), p = easeOut(t);
-      const pt = proto.getPointAtLength(p * L), ah = proto.getPointAtLength(Math.min(L, p * L + 1.5));
-      const ang = Math.atan2(ah.y - pt.y, ah.x - pt.x) * 180 / Math.PI;
-      fly.setAttribute('transform', `translate(${pt.x.toFixed(2)} ${pt.y.toFixed(2)}) rotate(${ang.toFixed(1)})`);
-      if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) > 4.5) { pts.push({ x: pt.x, y: pt.y, t: now }); last = pt; }
-      while (pts.length && now - pts[0].t > 900) pts.shift();
-      trail.setAttribute('d', pts.length > 1 ? 'M' + pts.map((q) => `${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(' L') : '');
-      if (t < 1) requestAnimationFrame(frame); else { trail.setAttribute('d', ''); setTimeout(pass, 1400); }
-    };
-    requestAnimationFrame(frame);
-  };
-  pass();
-}
-new MutationObserver(() => $$('.stickfly:not([data-fly-on])').forEach(flyDrive)).observe(document.body, { childList: true, subtree: true });
 function receiptHtml({ lines, total, stage, flat = false, head, rail = true, extra = '', eta = false, tax = null }) {
-  return `<div class="rc ${flat ? 'flat' : ''}"><div class="h"><span>${icon('receipt', 16)} ${h(head || 'RECEIPT')}</span>${eta ? '<span id="reta" class="heta" hidden></span>' : ''}</div>${lines.length ? lines.map((l) => `<div class="r"><span>${l.veg === undefined ? '' : vegMark(l.veg)}${l.qty} × ${h(l.name)}</span><b>${money(l.qty * l.unitMinor)}</b></div>`).join('') : `<div class="r" style="justify-content:center;color:var(--mut);padding:14px 0 8px">${stickFlySvg}</div>`}${tax != null ? `<div class="r gst"><span>GST</span><b>${money(tax)}</b></div>` : ''}<div class="tot"><span>Total</span><span>${money(total)}</span></div>${extra}${rail ? railHtml(stage) : ''}</div>`;
+  return `<div class="rc ${flat ? 'flat' : ''}"><div class="h"><span>${icon('receipt', 16)} ${h(head || 'RECEIPT')}</span>${eta ? '<span id="reta" class="heta" hidden></span>' : ''}</div>${lines.length ? lines.map((l) => `<div class="r"><span>${l.veg === undefined ? '' : vegMark(l.veg)}${l.qty} × ${h(l.name)}</span><b>${money(l.qty * l.unitMinor)}</b></div>`).join('') : `<div class="r" style="justify-content:center;color:var(--mut);padding:14px 0 8px">nothing here, yet</div>`}${tax != null ? `<div class="r gst"><span>GST</span><b>${money(tax)}</b></div>` : ''}<div class="tot"><span>Total</span><span>${money(total)}</span></div>${extra}${rail ? railHtml(stage) : ''}</div>`;
 }
 
 /* ---------- kitchen queue ---------- */
