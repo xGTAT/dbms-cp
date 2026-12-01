@@ -520,3 +520,10 @@ h3.sub{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.
 @media(max-width:700px){.gactbar{bottom:calc(76px + env(safe-area-inset-bottom))}.gactbar .gin{padding:8px;border-radius:20px;gap:8px}.gactbar .gin .btn{flex:1 1 auto;min-width:0;padding-left:14px;padding-right:14px}.gactbar .gin .btn.sec.sm{flex:0 0 auto}.gactbar>.hint{display:none}}
 
 @media(min-width:701px){.gactbar{width:fit-content;max-width:100%;margin-left:auto;margin-right:auto}.gactbar .gin{padding:8px;gap:8px;border-radius:99px}.gactbar .gin .btn{flex:0 0 auto;padding-left:26px;padding-right:26px}.gactbar .gin .btn.sec.sm{padding-left:20px;padding-right:20px}}
+
+.gwrap.gopen{grid-template-columns:minmax(0,1fr) 380px}
+.gwrap.gdone{grid-template-columns:1.5fr 1fr;gap:30px}
+.gpeople{background:#fff;border-radius:26px;padding:22px;box-shadow:6px 16px 40px rgba(16,35,26,.1)}
+.gpeople h3{display:flex;gap:10px;align-items:center;font-size:20px;letter-spacing:-.03em;margin-bottom:8px}
+.gwrap.gdone .gpanel .btn{width:100%}.gwrap.gdone .gpanel .btn.sm{margin-top:10px}
+@media(max-width:900px){.gwrap.gopen,.gwrap.gdone{grid-template-columns:1fr}.gwrap.gdone .gpanel{order:-1}}

@@ -1107,17 +1107,24 @@ function groupPanel(g) {
   const paidN = g.shares.filter((s) => s.subtotalMinor && s.paid).length, owingN = g.shares.filter((s) => s.subtotalMinor).length;
   const people = g.shares.map((s) => `<div class="gm"><div class="gh"><b>${icon('user', 16)}${s.userId === g.me ? 'You' : h(s.name)}${s.host ? ' <span class="tag">Host</span>' : ''}</b>${g.status !== 'OPEN' && s.subtotalMinor ? `<span class="tag ${s.paid ? '' : 'wait'}">${s.paid ? 'Paid' : 'Not paid'}</span>` : ''}</div>${s.lines.length ? s.lines.map((l) => `<div class="cl"><span class="nm">${vegMark(l.veg)}<span>${l.qty > 1 ? `${l.qty} × ` : ''}${h(l.name)}${l.modifiers.length ? `<br><small class="hint">${h(l.modifiers.map((m) => modLabel(state.rest?.items, l.itemId, m)).join(', '))}</small>` : ''}</span></span>${open && s.userId === g.me ? `<div class="step"><button data-lid="${h(l.id)}" data-q="${l.qty - 1}" aria-label="Fewer ${h(l.name)}">${icon('minus', 16)}</button><b>${l.qty}</b><button data-lid="${h(l.id)}" data-q="${l.qty + 1}" aria-label="More ${h(l.name)}">${icon('plus', 16)}</button></div>` : ''}<b>${money(l.qty * l.unitMinor)}</b></div>`).join('') : `<p class="hint" style="padding:6px 0 4px">Nothing added yet.</p>`}${s.lines.length ? `<div class="row sub"><span>${s.userId === g.me ? 'Your share' : 'Share'}</span><span>${money(s.subtotalMinor)}</span></div>` : ''}</div>`).join('');
   let action = '';
-  if (open) action = host ? `<button class="btn" id="glock" ${g.totalMinor ? '' : 'disabled'}>Lock order and collect shares ${icon('arrow', 20)}</button>${g.totalMinor ? '' : '<p class="hint" style="margin-top:10px">Add the first item to continue.</p>'}<button class="btn sec sm danger" id="gcancel">Cancel group order</button>` : `<p class="hint">${h(g.hostName)} will lock the order when everyone has added their items.</p><button class="btn sec sm danger" id="gleave">Leave group</button>`;
-  else if (locked) action = `${me?.subtotalMinor && !me.paid ? `<button class="btn" id="gpay">Pay my share · ${money(me.subtotalMinor)}</button>` : me?.paid ? `<p class="qline">${icon('check', 18)}<span>You paid ${money(me.subtotalMinor)}.</span></p>` : `<p class="hint">You have no items in this order.</p>`}<p class="hint" style="margin-top:10px">${paidN} of ${owingN} paid. The order is placed when everyone has paid.</p>${host && paidN === 0 ? `<button class="btn sec sm" id="gunlock">Unlock to edit</button>` : ''}${host ? `<button class="btn sec sm danger" id="gcancel">Cancel group order</button>` : ''}`;
+  if (open) action = host ? `<button class="btn" id="glock" ${g.totalMinor ? '' : 'disabled'}>Lock order and collect shares ${icon('arrow', 20)}</button><button class="btn sec sm danger" id="gcancel">Cancel group order</button>` : `<p class="hint">${h(g.hostName)} will lock the order when everyone has added their items.</p><button class="btn sec sm danger" id="gleave">Leave group</button>`;
+  else if (locked) action = `${me?.subtotalMinor && !me.paid ? `<button class="btn" id="gpay">Pay my share · ${money(me.subtotalMinor)}</button>` : me?.paid ? `<p class="qline">${icon('check', 18)}<span>You paid ${money(me.subtotalMinor)}.</span></p>` : `<p class="hint">You have no items in this order.</p>`}${host && paidN === 0 ? `<button class="btn sec sm" id="gunlock">Unlock to edit</button>` : ''}${host ? `<button class="btn sec sm danger" id="gcancel">Cancel group order</button>` : ''}`;
   else if (g.status === 'CANCELLED') action = `<p class="qline">${icon('x', 18)}<span>This group order was cancelled. Nothing was charged.</span></p>`;
   else if (g.order) {
     const o = g.order, bad = o.status === 'CANCELLED';
     action = `<div class="railw">${railHtml(bad ? 'CONFIRMED' : o.stage)}</div><p class="qline big">${bad ? `${icon('x', 20)}<span>The order was cancelled. Everyone is refunded.</span>` : o.ahead > 0 ? `${icon('receipt', 20)}<span>${o.ahead} ${o.ahead === 1 ? 'order is' : 'orders are'} ahead of yours.</span>` : `${icon('check', 20)}<span>${h(stageLabel[o.stage] || 'Placed')}${o.driver ? ` · ${h(o.driver.name)} is your driver` : ''}</span>`}</p>${o.isHost ? `<a class="btn sec sm" href="#order/${h(o.orderId)}" style="margin-top:12px;width:100%">${icon('arrow', 18)}Full tracking</a>` : ''}`;
   }
-  return `<h3>${icon('users', 22)}Group order<span class="tag" style="margin-left:auto">${GROUP_STATUS[g.status]}</span></h3>${open || locked ? invitePanel(g) : ''}<div class="gms">${people}</div><div class="row t"><span>Group total</span><span>${money(g.totalMinor)}</span></div>${g.queue && (open || locked) ? `<p class="qline">${icon('clock', 18)}<span>${queueText(g.queue)}. Ready in about ${g.queue.etaMin} min.</span></p>` : ''}${action}`;
+  groupPanel.people = people;
+  const sumHead = `<h3>${icon('users', 22)}Group order<span class="tag" style="margin-left:auto">${GROUP_STATUS[g.status]}</span></h3>`;
+  const total = `<div class="row t"><span>Group total</span><span>${money(g.totalMinor)}</span></div>`;
+  if (!open) return `${sumHead}${locked ? invitePanel(g) : ''}${total}${g.queue && locked ? `<p class="qline">${icon('clock', 18)}<span>${queueText(g.queue)}. Ready in about ${g.queue.etaMin} min.</span></p>` : ''}${action}`;
+  return `${sumHead}${invitePanel(g)}<div class="gms">${people}</div>${total}${g.queue && (open || locked) ? `<p class="qline">${icon('clock', 18)}<span>${queueText(g.queue)}. Ready in about ${g.queue.etaMin} min.</span></p>` : ''}${action}`;
+}
+function groupPeople() {
+  return `<h3>${icon('users', 22)}Participants</h3><div class="gms">${groupPanel.people}</div>`;
 }
 function liftGroupAction() {
-  const gp = $('#gp'), bar = $('#gact'); if (!gp || !bar) return;
+  const gp = $('#gp'), bar = $('#gact'); if (!gp || !bar || !$('#gm')) return;
   const ids = ['glock', 'gpay', 'gunlock', 'gcancel', 'gleave'];
   const nodes = [];
   ids.forEach((i) => { const b = gp.querySelector('#' + i); if (b) nodes.push(b); });
@@ -1163,11 +1170,12 @@ async function renderGroup(code) {
     }
     if (force || shown !== g.status || !$('#gp')) {
       shown = g.status;
-      main.innerHTML = `<div style="margin-top:18px"><a class="lnk" href="#orders">${icon('back', 18)}Orders</a></div><div class="t" style="margin-top:14px"><h1>${h(g.restaurantName)}</h1><div class="meta"><span>${icon('users', 16)}Hosted by ${h(g.hostId === g.me ? 'you' : g.hostName)}</span></div></div><div class="gwrap ${g.status === 'OPEN' ? '' : 'solo'}"><aside class="gpanel" id="gp">${groupPanel(g)}</aside>${g.status === 'OPEN' ? `<div class="gmenu" id="gm">${groupMenu(items, g)}</div>` : ''}</div><div class="gactbar" id="gact"></div>`;
+      main.innerHTML = `<div style="margin-top:18px"><a class="lnk" href="#orders">${icon('back', 18)}Orders</a></div><div class="t" style="margin-top:14px"><h1>${h(g.restaurantName)}</h1><div class="meta"><span>${icon('users', 16)}Hosted by ${h(g.hostId === g.me ? 'you' : g.hostName)}</span></div></div><div class="gwrap ${g.status === 'OPEN' ? 'gopen' : 'gdone'}">${g.status === 'OPEN' ? `<div class="gmenu" id="gm">${groupMenu(items, g)}</div>` : `<div class="gpeople" id="gl"></div>`}<aside class="gpanel" id="gp">${groupPanel(g)}</aside></div><div class="gactbar" id="gact"></div>`;
+      if ($('#gl')) $('#gl').innerHTML = groupPeople();
       liftGroupAction();
       bindMenu();
     } else {
-      const sc = scrollY; $('#gp').innerHTML = groupPanel(g); liftGroupAction(); scrollTo(0, sc);
+      const sc = scrollY; $('#gp').innerHTML = groupPanel(g); if ($('#gl')) $('#gl').innerHTML = groupPeople(); liftGroupAction(); scrollTo(0, sc);
     }
     bindPanel(); reveal(main);
   };
