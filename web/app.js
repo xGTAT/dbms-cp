@@ -169,23 +169,22 @@ async function renderHome() {
 let rowRaf = 0;
 function autoRow() {
   cancelAnimationFrame(rowRaf);
-  const row = $('#tr'), btn = $('#trpause'), trk = $('#trk'); if (!row || !btn) return;
+  const row = $('#tr'), trk = $('#trk'); if (!row) return;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let paused = reduce, hover = false, held = false, last = 0, x = 0;
-  const label = () => { btn.innerHTML = icon(paused ? 'play' : 'pause', 20); btn.setAttribute('aria-pressed', String(paused)); btn.setAttribute('aria-label', paused ? 'Resume the scrolling row' : 'Pause the scrolling row'); };
-  label();
-  btn.onclick = () => { paused = !paused; label(); };
-  row.onmouseenter = () => { hover = true; }; row.onmouseleave = () => { hover = false; };
+  let hover = false, focus = false, held = false, last = 0, x = 0;
+  $$('.trc', trk).forEach((c, k, all) => { if (k >= all.length / 2) { c.tabIndex = -1; c.setAttribute('aria-hidden', 'true'); } });
+  trk.addEventListener('pointerover', (ev) => { if (ev.target.closest('.trc')) hover = true; });
+  trk.addEventListener('pointerout', (ev) => { if (ev.target.closest('.trc') && !ev.relatedTarget?.closest?.('.trc')) hover = false; });
+  row.addEventListener('focusin', () => { focus = true; }); row.addEventListener('focusout', () => { focus = false; });
   row.addEventListener('pointerdown', () => { held = true; }); addEventListener('pointerup', () => { held = false; });
-  row.addEventListener('scroll', () => { x = row.scrollLeft; }, { passive: true });
   const step = (t) => {
     if (!document.body.contains(row)) return;
     const dt = Math.min(64, t - last); last = t;
-    if (!paused && !hover && !held) {
-      const half = trk.scrollWidth / 2; x += dt * 0.035;
+    if (!reduce && !hover && !focus && !held) {
+      const half = trk.scrollWidth / 2; x = row.scrollLeft + dt * 0.035;
       if (x >= half) x -= half;
       row.scrollLeft = x;
-    } else x = row.scrollLeft;
+    }
     rowRaf = requestAnimationFrame(step);
   };
   rowRaf = requestAnimationFrame(step);
@@ -193,7 +192,7 @@ function autoRow() {
 function moreHtml() {
   const rs = state.restaurants, top = rs.filter((r) => r.rating && r.ratingCount >= 100).sort((x, y) => y.rating - x.rating || y.ratingCount - x.ratingCount).slice(0, 8);
   const areas = Object.entries(rs.reduce((m, r) => (m[r.area] = (m[r.area] || 0) + 1, m), {})).filter(([k]) => k).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).slice(0, 8);
-  $('#more').innerHTML = `<section class="more"><div class="sech sechp">${icon('star', 26)}<span>Top rated in Pune</span><button type="button" class="pz" id="trpause" aria-label="Pause the scrolling row" aria-pressed="false">${icon('pause', 20)}</button></div><div class="tr" id="tr" role="list"><div class="trk" id="trk">${top.concat(top).map((r) => `<a role="listitem" href="#r/${h(r._id)}" class="trc"><div class="trp">${tileFor(r)}${ratingChip(r)}</div><b>${h(r.name)}</b><small>${h((r.cuisine || [])[0] || 'Kitchen')} · ${h(r.area)}</small></a>`).join('')}</div></div>
+  $('#more').innerHTML = `<section class="more"><div class="sech">${icon('star', 26)}<span>Top rated in Pune</span></div><div class="tr" id="tr" role="list"><div class="trk" id="trk">${top.concat(top).map((r) => `<a role="listitem" href="#r/${h(r._id)}" class="trc"><div class="trp">${tileFor(r)}${ratingChip(r)}</div><b>${h(r.name)}</b><small>${h((r.cuisine || [])[0] || 'Kitchen')} · ${h(r.area)}</small></a>`).join('')}</div></div>
   <div class="sech" style="margin-top:48px">${icon('pin', 26)}Explore by area</div><div class="areas">${areas.map(([n, c]) => `<button class="ar" data-area="${h(n)}"><span>${icon(areaIcon(n), 22)}</span><b>${h(n)}</b><small>${c} ${c === 1 ? 'place' : 'places'}</small></button>`).join('')}</div></section>`;
   autoRow();
   $$('[data-area]').forEach((b) => b.onclick = () => { state.filter.q = b.dataset.area; $('#q').value = state.filter.q; renderResults(); $('#filters')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
